@@ -1,0 +1,41 @@
+# บริการสำหรับพัฒนาในเครื่อง: docker compose up -d
+# ตั้งค่าผ่านไฟล์ .env (ดู .env.example)
+name: c2c-onboarding
+
+services:
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-16}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-onboarding}
+      POSTGRES_USER: ${POSTGRES_USER:-onboarding}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ตั้ง POSTGRES_PASSWORD ใน .env}
+      TZ: Asia/Bangkok
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-onboarding} -d ${POSTGRES_DB:-onboarding}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # จำลอง Azure Blob ให้โค้ดชุดเดียวกับ Production (แทน MinIO ที่ต้องดูแลอีก implementation)
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+    ports:
+      - "${AZURITE_BLOB_PORT:-10000}:10000"
+    volumes:
+      - azurite:/data
+
+  # รับอีเมลทดสอบ: ดูที่ http://localhost:8025
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+volumes:
+  pgdata:
+  azurite:

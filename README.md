@@ -1,0 +1,101 @@
+# c2c_backend_onboarding
+
+Backend ของระบบ C2C Onboarding (.NET 10, ASP.NET Core, EF Core, PostgreSQL)
+อ้างอิงสเปก `เอกสาร/docs/superpowers/specs/2026-12-20-onboarding-design-v2.md` และ `เอกสาร/โครงสร้างฐานข้อมูล-onboarding.pdf`
+
+## Tech stack
+
+| ชั้น | เทคโนโลยี | เวอร์ชัน |
+|---|---|---|
+| Runtime / SDK | .NET (ล็อกด้วย `global.json`) | 10.0.1xx (SDK) |
+| Web | ASP.NET Core, OpenAPI | 10.0.16 |
+| ORM / DB | EF Core + Npgsql, PostgreSQL | 10.0.16 / 10.0.4 / **16 ใน compose (ตัดสินใจ 16 หรือ 17 ภายหลัง ตั้งที่ `POSTGRES_VERSION`)** |
+| Validation / Log | FluentValidation, Serilog | 12.2.0 / 10.0.0 |
+| ไฟล์ | Azure.Storage.Blobs (Dev ใช้ Azurite) | 12.30.2 |
+| อีเมล | MailKit (Dev ใช้ Mailpit) | 5.1.1 |
+| ทดสอบ | xUnit, Testcontainers PostgreSQL, `FakeTimeProvider` | 2.9.3 / 4.17.0 / 10.11.1 |
+
+เวอร์ชันของ NuGet ทั้งหมดอยู่ที่ `Directory.Packages.props` ที่เดียว (Central Package Management) เกณฑ์ license: MIT / Apache-2.0 / BSD
+หลีกเลี่ยง MediatR, AutoMapper, MassTransit และ FluentAssertions เวอร์ชันใหม่ (เปลี่ยนเป็น license เชิงพาณิชย์) และตรวจ license ล่าสุดก่อนเพิ่มทุกแพ็กเกจ
+
+## เริ่มใช้งาน
+
+```powershell
+copy .env.example .env                      # แล้วแก้ POSTGRES_PASSWORD
+docker compose up -d                        # PostgreSQL + Azurite + Mailpit
+
+cd src\Onboarding.Api
+dotnet user-secrets init
+dotnet user-secrets set "Security:NationalIdKey" "<base64 ของ 32 ไบต์>"
+dotnet user-secrets set "ConnectionStrings:Onboarding" "Host=localhost;Port=5432;Database=onboarding;Username=onboarding;Password=<ตรงกับ .env>"
+dotnet run                                  # http://localhost:5253/health
+```
+
+สร้างกุญแจ: `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
+กล่องอีเมลทดสอบ: http://localhost:8025
+
+```powershell
+dotnet build Onboarding.sln
+dotnet test Onboarding.sln
+```
+
+## โครงสร้าง
+
+```
+c2c_backend_onboarding/
+├── src/
+│   ├── Onboarding.Domain/               ไม่อ้างอิงอะไรเลย
+│   │   ├── Common/                      DomainException
+│   │   ├── Entities/                    18 ตารางตาม PDF + กติกาสถานะงานใน PlanTask
+│   │   └── Enums/
+│   ├── Onboarding.Application/          use case + interface (อ้างอิงแค่ Domain, EF Core, FluentValidation)
+│   │   ├── Abstractions/                IOnboardingDbContext, ICurrentUser, IDocumentStorage, IEmailSender,
+│   │   │                                IManpowerClient, ITokenHasher, INationalIdEncryptor
+│   │   ├── Auth/                        MagicLinkService, SsoAccountLinker, AuthOptions
+│   │   ├── Templates/                   TemplateService, BenefitRuleService, FirstDayInfoService
+│   │   ├── Plans/                       PlanGenerator, TaskRuleMatcher, DueDateCalculator, PlanRescheduler, PlanCancellation
+│   │   ├── Tasks/                       HandoverService
+│   │   ├── Documents/                   DocumentReviewService
+│   │   ├── Probation/                   ProbationService
+│   │   ├── Integrations/                ManpowerEventHandler (idempotent ด้วย event_id)
+│   │   ├── Notifications/               NotificationService
+│   │   ├── Dashboard/                   DashboardQueries
+│   │   ├── Outbox/                      OutboxService (มี dedupe key)
+│   │   ├── Auditing/                    AuditTrail (action เชิงธุรกิจ)
+│   │   └── Security/                    ScopeAuthorizer (user_roles + scope_id)
+│   ├── Onboarding.Infrastructure/       implement interface ของ Application
+│   │   ├── Persistence/                 OnboardingDbContext, Interceptors/AuditLogInterceptor, OutboxClaim,
+│   │   │                                Migrations/, Seed/Reference (ข้อมูลที่ Production ต้องมี), Seed/Dev (ข้อมูลทดลอง)
+│   │   ├── Security/                    NationalIdEncryptor (AES-256-GCM), TokenHasher (SHA-256)
+│   │   ├── Storage/                     AzureBlobDocumentStorage (Dev = Azurite)
+│   │   ├── Email/                       SmtpEmailSender (MailKit)
+│   │   └── Manpower/                    ManpowerClient (Live) · MockManpowerClient (Dev) · NullManpowerClient (Disabled)
+│   └── Onboarding.Api/
+│       ├── Endpoints/                   Auth, Me, Tasks, Plans, Documents, Probation, Hr/*, Integrations/
+│       ├── Workers/                     OutboxDispatcher (ทุก 1 นาที), DailyScheduler (08:00)
+│       ├── Middleware/                  ApiKeyAuth, DevAuth (Dev เท่านั้น), ErrorHandling, AuditContext
+│       ├── Security/                    HttpCurrentUser
+│       └── Program.cs
+├── tests/
+│   ├── Onboarding.UnitTests/            xUnit + FakeTimeProvider
+│   ├── Onboarding.IntegrationTests/     WebApplicationFactory, Testcontainers, Architecture/LayeringTests
+│   └── contracts/                       JSON schema ของ payload ทั้งสองทิศทาง (Manpower ↔ Onboarding)
+├── global.json · Directory.Build.props · Directory.Packages.props · .editorconfig
+├── docker-compose.yml · .env.example · Dockerfile
+└── Onboarding.sln
+```
+
+## กติกาที่ระบบบังคับไว้
+
+- **ชั้นในไม่รู้จักชั้นนอก** Domain ← Application ← Infrastructure / Api และ interface ทุกตัวที่ Infrastructure implement ต้องประกาศที่ Application (`LayeringTests` ตรวจให้)
+- **กติกาสถานะงานอยู่ที่ `PlanTask`** (Start, MarkReadyForPickup, Receive, ReportIssue, Complete, Skip) ห้ามแก้ `Status` ตรง ๆ จาก service
+- **DevAuth / Manpower Mock เปิดได้เฉพาะ Development** นอกนั้นแอปไม่ยอมสตาร์ต (`DevAuthGuardTests`)
+- **Manpower ขาออกปิดเป็นค่าเริ่มต้น** `Manpower:Mode = Disabled` เก็บผลไว้ (`sync_status = disabled`) และไม่ส่งย้อนหลังเองเมื่อเปิดใช้
+- **audit_logs** `AuditLogInterceptor` บันทึกเฉพาะ entity ใน allowlist และข้ามฟิลด์ที่ห้ามเก็บ (เลขบัตร โทรศัพท์ อีเมลส่วนตัว storage key) ไม่บันทึก token / outbox / inbound events
+- **รันหลาย instance** dispatcher ต้อง claim ด้วย `OutboxClaim.ClaimBatchAsync` (`FOR UPDATE SKIP LOCKED` + lease) และ scheduler ต้องใส่ `DedupeKey` ทุกรายการ
+
+## ยังไม่ได้ทำ / ต้องตัดสินใจ
+
+- Migration แรก (`dotnet ef migrations add Initial`) ยังไม่ได้สร้าง · `AuditLogInterceptor` และ `OutboxClaim` ยังไม่ผ่านการทดสอบกับ PostgreSQL จริง (ต้องใช้ Docker)
+- Endpoint, Worker และ service ส่วนใหญ่ยังเป็น stub
+- PostgreSQL 16 หรือ 17 · object storage ของ Production (Azure Blob ยังรอยืนยัน) · บริการส่งอีเมล · สัญญา API กับ Manpower (คำถามข้อ 1–5 ในสเปกหัวข้อ 19)

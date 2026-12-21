@@ -1,0 +1,64 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Onboarding.Application.Abstractions;
+using Onboarding.Infrastructure.Email;
+using Onboarding.Infrastructure.Manpower;
+using Onboarding.Infrastructure.Persistence;
+using Onboarding.Infrastructure.Persistence.Interceptors;
+using Onboarding.Infrastructure.Security;
+using Onboarding.Infrastructure.Storage;
+
+namespace Onboarding.Infrastructure;
+
+public static class DependencyInjection
+{
+    /// <remarks>ต้องมี ICurrentUser ลงทะเบียนไว้ก่อน (Api เป็นผู้ implement) เพราะ AuditLogInterceptor ใช้</remarks>
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services, IConfiguration config, IHostEnvironment env)
+    {
+        var connectionString = config.GetConnectionString("Onboarding")
+            ?? throw new InvalidOperationException("Missing connection string 'Onboarding'.");
+
+        services.TryAddSingleton(TimeProvider.System);
+
+        // ---- ฐานข้อมูล + audit ----
+        services.AddScoped<AuditLogInterceptor>();
+        services.AddDbContext<OnboardingDbContext>((sp, o) => o
+            .UseNpgsql(connectionString)
+            .AddInterceptors(sp.GetRequiredService<AuditLogInterceptor>()));
+        services.AddScoped<IOnboardingDbContext>(sp => sp.GetRequiredService<OnboardingDbContext>());
+
+        // ---- ความปลอดภัย / ไฟล์ / อีเมล ----
+        services.Configure<SecurityOptions>(config.GetSection("Security"));
+        services.Configure<StorageOptions>(config.GetSection("Storage"));
+        services.Configure<EmailOptions>(config.GetSection("Email"));
+        services.AddSingleton<ITokenHasher, TokenHasher>();
+        services.AddSingleton<INationalIdEncryptor, NationalIdEncryptor>();
+        services.AddSingleton<IDocumentStorage, AzureBlobDocumentStorage>();
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+        // ---- Manpower ขาออก: Disabled (ค่าเริ่มต้น) | Mock (เฉพาะ Development) | Live ----
+        services.Configure<ManpowerOptions>(config.GetSection("Manpower"));
+        var mode = config.GetSection("Manpower").Get<ManpowerOptions>()?.Mode ?? ManpowerMode.Disabled;
+        switch (mode)
+        {
+            case ManpowerMode.Disabled:
+                services.AddSingleton<IManpowerClient, NullManpowerClient>();
+                break;
+            case ManpowerMode.Mock when env.IsDevelopment():
+                services.AddSingleton<IManpowerClient, MockManpowerClient>();
+                break;
+            case ManpowerMode.Mock:
+                throw new InvalidOperationException("Manpower:Mode = Mock ใช้ได้เฉพาะ Development");
+            case ManpowerMode.Live:
+                services.AddHttpClient<IManpowerClient, ManpowerClient>();
+                break;
+        }
+
+        return services;
+    }
+}

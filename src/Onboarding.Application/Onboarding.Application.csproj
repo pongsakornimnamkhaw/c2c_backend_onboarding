@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Onboarding.Domain\Onboarding.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ใช้ IOnboardingDbContext (DbSet/Include/ToListAsync) ไม่ได้อ้าง provider ของ PostgreSQL -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+
+</Project>
