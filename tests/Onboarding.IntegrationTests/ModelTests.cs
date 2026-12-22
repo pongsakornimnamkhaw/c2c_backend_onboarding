@@ -33,4 +33,18 @@ public class ModelTests
         Assert.Contains("status text NOT NULL", sql);   // plan_tasks.status เป็น text ไม่ใช่ integer
         Assert.DoesNotContain("\"DueDate", sql);
     }
+
+    [Fact]
+    public void Enforces_3nf_foreign_keys_constraints_and_unique_indexes()
+    {
+        var sql = CreateScript();
+        Assert.Contains("ck_template_tasks_assignee_team", sql);
+        Assert.Contains("ck_plan_tasks_assignee_team", sql);
+        Assert.Contains("assignee_team_id integer", sql);
+        Assert.Contains("REFERENCES teams (id) ON DELETE RESTRICT", sql);
+        Assert.DoesNotContain("template_version", sql);
+        Assert.Contains("authentik_sub text", sql);
+        Assert.Contains("WHERE company_email IS NOT NULL", sql);
+        Assert.Contains("WHERE authentik_sub IS NOT NULL", sql);
+    }
 }

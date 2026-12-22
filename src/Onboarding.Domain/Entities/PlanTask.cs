@@ -13,7 +13,8 @@ public class PlanTask
     public required string Title { get; set; }
     public string? Description { get; set; }
     public string? Category { get; set; }
-    public required string AssigneeCode { get; set; }
+    public AssigneeType AssigneeType { get; set; }
+    public int? AssigneeTeamId { get; set; }                  // FK → teams.id (บังคับมีค่าเมื่อ AssigneeType = Team)
     public string? AssigneeEmail { get; set; }
     public int OffsetDays { get; set; }
     public DateOnly DueDate { get; set; }
@@ -31,6 +32,7 @@ public class PlanTask
 
     public OnboardingPlan Plan { get; set; } = null!;
     public TemplateTask? SourceTemplateTask { get; set; }
+    public Team? AssigneeTeam { get; set; }
     public List<Document> Documents { get; set; } = [];
     public Handover? Handover { get; set; }
 

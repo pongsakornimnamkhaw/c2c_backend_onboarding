@@ -34,6 +34,8 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
         {
             e.ToTable("new_hires");
             e.HasIndex(x => x.ManpowerEmployeeId).IsUnique();
+            e.HasIndex(x => x.CompanyEmail).IsUnique().HasFilter("company_email IS NOT NULL");
+            e.HasIndex(x => x.AuthentikSub).IsUnique().HasFilter("authentik_sub IS NOT NULL");
         });
 
         b.Entity<OnboardingTemplate>(e =>
@@ -46,9 +48,13 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
 
         b.Entity<TemplateTask>(e =>
         {
-            e.ToTable("template_tasks");
+            e.ToTable("template_tasks", t => t.HasCheckConstraint(
+                "ck_template_tasks_assignee_team",
+                "(assignee_type = 'team' AND assignee_team_id IS NOT NULL) OR (assignee_type <> 'team' AND assignee_team_id IS NULL)"));
             e.HasIndex(x => new { x.TemplateId, x.TaskCode }).IsUnique();
             e.HasOne(x => x.Template).WithMany(t => t.Tasks).HasForeignKey(x => x.TemplateId);
+            e.HasOne(x => x.AssigneeTeam).WithMany().HasForeignKey(x => x.AssigneeTeamId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<TemplateTaskRule>(e =>
@@ -68,12 +74,16 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
 
         b.Entity<PlanTask>(e =>
         {
-            e.ToTable("plan_tasks");
+            e.ToTable("plan_tasks", t => t.HasCheckConstraint(
+                "ck_plan_tasks_assignee_team",
+                "(assignee_type = 'team' AND assignee_team_id IS NOT NULL) OR (assignee_type <> 'team' AND assignee_team_id IS NULL)"));
             e.HasIndex(x => new { x.PlanId, x.TaskCode }).IsUnique();
-            e.HasIndex(x => new { x.AssigneeCode, x.Status });
+            e.HasIndex(x => new { x.AssigneeType, x.AssigneeTeamId, x.Status });
             e.HasOne(x => x.Plan).WithMany(p => p.Tasks).HasForeignKey(x => x.PlanId);
             e.HasOne(x => x.SourceTemplateTask).WithMany().HasForeignKey(x => x.SourceTemplateTaskId)
                 .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.AssigneeTeam).WithMany().HasForeignKey(x => x.AssigneeTeamId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Document>(e =>

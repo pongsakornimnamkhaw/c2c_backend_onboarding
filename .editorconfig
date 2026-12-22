@@ -22,3 +22,6 @@ csharp_style_var_for_built_in_types = true:suggestion
 csharp_style_expression_bodied_methods = when_on_single_line:suggestion
 dotnet_diagnostic.CA1707.severity = none      # ชื่อเทสต์ใช้ underscore ได้
 dotnet_diagnostic.CA1848.severity = none      # ไม่บังคับ LoggerMessage
+
+[**/Migrations/*.cs]
+dotnet_diagnostic.IDE0161.severity = none      # EF Core scaffold ใช้ block-scoped namespace

@@ -14,7 +14,7 @@ public class DueDateCalculatorTests
     [InlineData(0, "2027-02-01")]    // ปฐมนิเทศ
     [InlineData(7, "2027-02-08")]    // ติดตามสัปดาห์แรก
     public void TaskDueDate_is_start_plus_offset(int offset, string expected)
-        => Assert.Equal(DateOnly.Parse(expected), DueDateCalculator.TaskDueDate(Start, offset));
+        => Assert.Equal(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), DueDateCalculator.TaskDueDate(Start, offset));
 
     // สเปก T06
     [Fact]
@@ -62,7 +62,7 @@ public class DueDateCalculatorTests
 
     private static PlanTask Task(string code, int offset, DateOnly due, bool overridden) => new()
     {
-        TaskCode = code, Title = code, AssigneeCode = "IT",
+        TaskCode = code, Title = code, AssigneeType = Onboarding.Domain.Enums.AssigneeType.Team, AssigneeTeamId = 1,
         OffsetDays = offset, DueDate = due, DueDateOverridden = overridden,
     };
 }

@@ -330,6 +330,10 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AuthentikSub")
+                        .HasColumnType("text")
+                        .HasColumnName("authentik_sub");
+
                     b.Property<string>("CompanyEmail")
                         .HasColumnType("text")
                         .HasColumnName("company_email");
@@ -365,10 +369,6 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("last_name_th");
 
-                    b.Property<string>("ManagerEmail")
-                        .HasColumnType("text")
-                        .HasColumnName("manager_email");
-
                     b.Property<string>("ManpowerEmployeeId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -403,6 +403,14 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnName("work_location");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AuthentikSub")
+                        .IsUnique()
+                        .HasFilter("authentik_sub IS NOT NULL");
+
+                    b.HasIndex("CompanyEmail")
+                        .IsUnique()
+                        .HasFilter("company_email IS NOT NULL");
 
                     b.HasIndex("ManpowerEmployeeId")
                         .IsUnique();
@@ -455,10 +463,6 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                     b.Property<int?>("TemplateId")
                         .HasColumnType("integer")
                         .HasColumnName("template_id");
-
-                    b.Property<int?>("TemplateVersion")
-                        .HasColumnType("integer")
-                        .HasColumnName("template_version");
 
                     b.HasKey("Id");
 
@@ -584,14 +588,18 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("allow_manager_edit");
 
-                    b.Property<string>("AssigneeCode")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("assignee_code");
-
                     b.Property<string>("AssigneeEmail")
                         .HasColumnType("text")
                         .HasColumnName("assignee_email");
+
+                    b.Property<int?>("AssigneeTeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("assignee_team_id");
+
+                    b.Property<string>("AssigneeType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("assignee_type");
 
                     b.Property<string>("Category")
                         .HasColumnType("text")
@@ -670,14 +678,19 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SourceTemplateTaskId");
+                    b.HasIndex("AssigneeTeamId");
 
-                    b.HasIndex("AssigneeCode", "Status");
+                    b.HasIndex("SourceTemplateTaskId");
 
                     b.HasIndex("PlanId", "TaskCode")
                         .IsUnique();
 
-                    b.ToTable("plan_tasks", (string)null);
+                    b.HasIndex("AssigneeType", "AssigneeTeamId", "Status");
+
+                    b.ToTable("plan_tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_plan_tasks_assignee_team", "(assignee_type = 'team' AND assignee_team_id IS NOT NULL) OR (assignee_type <> 'team' AND assignee_team_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Onboarding.Domain.Entities.ProbationEvaluation", b =>
@@ -799,10 +812,14 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("allow_manager_edit");
 
-                    b.Property<string>("AssigneeCode")
+                    b.Property<int?>("AssigneeTeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("assignee_team_id");
+
+                    b.Property<string>("AssigneeType")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("assignee_code");
+                        .HasColumnName("assignee_type");
 
                     b.Property<string>("Category")
                         .HasColumnType("text")
@@ -856,10 +873,15 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssigneeTeamId");
+
                     b.HasIndex("TemplateId", "TaskCode")
                         .IsUnique();
 
-                    b.ToTable("template_tasks", (string)null);
+                    b.ToTable("template_tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_template_tasks_assignee_team", "(assignee_type = 'team' AND assignee_team_id IS NOT NULL) OR (assignee_type <> 'team' AND assignee_team_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Onboarding.Domain.Entities.TemplateTaskRule", b =>
@@ -997,6 +1019,11 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Onboarding.Domain.Entities.PlanTask", b =>
                 {
+                    b.HasOne("Onboarding.Domain.Entities.Team", "AssigneeTeam")
+                        .WithMany()
+                        .HasForeignKey("AssigneeTeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Onboarding.Domain.Entities.OnboardingPlan", "Plan")
                         .WithMany("Tasks")
                         .HasForeignKey("PlanId")
@@ -1007,6 +1034,8 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("SourceTemplateTaskId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AssigneeTeam");
 
                     b.Navigation("Plan");
 
@@ -1037,11 +1066,18 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Onboarding.Domain.Entities.TemplateTask", b =>
                 {
+                    b.HasOne("Onboarding.Domain.Entities.Team", "AssigneeTeam")
+                        .WithMany()
+                        .HasForeignKey("AssigneeTeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Onboarding.Domain.Entities.OnboardingTemplate", "Template")
                         .WithMany("Tasks")
                         .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("AssigneeTeam");
 
                     b.Navigation("Template");
                 });

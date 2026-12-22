@@ -15,14 +15,14 @@ public class NewHire
     public string? NationalIdEncrypted { get; set; }          // เข้ารหัสระดับคอลัมน์ ห้าม log
     public string? Phone { get; set; }
     public string? PersonalEmail { get; set; }
-    public string? CompanyEmail { get; set; }                 // null จนกว่า IT จะเปิดให้
+    public string? CompanyEmail { get; set; }                 // null จนกว่า IT จะเปิดให้ (unique เมื่อไม่ null)
+    public string? AuthentikSub { get; set; }                 // SSO Identity ถาวรจาก Authentik (unique เมื่อไม่ null)
     public EmploymentType EmploymentType { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly? HiredDate { get; set; }
     public string? Department { get; set; }
     public string? Position { get; set; }
     public string? WorkLocation { get; set; }                 // office | site
-    public string? ManagerEmail { get; set; }
 
     public List<OnboardingPlan> Plans { get; set; } = [];
 }
