@@ -11,7 +11,7 @@ public class PlanTaskTransitionTests
 
     private static PlanTask Task(bool handover = false, bool mandatory = false, PlanTaskStatus status = PlanTaskStatus.Todo) => new()
     {
-        TaskCode = "T", Title = "t", AssigneeCode = "IT",
+        TaskCode = "T", Title = "t", AssigneeType = AssigneeType.Team, AssigneeTeamId = 1,
         RequiresHandover = handover, IsMandatory = mandatory, Status = status,
     };
 

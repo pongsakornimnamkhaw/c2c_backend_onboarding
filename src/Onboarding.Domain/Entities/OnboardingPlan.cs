@@ -6,8 +6,7 @@ public class OnboardingPlan
 {
     public int Id { get; set; }
     public int NewHireId { get; set; }
-    public int? TemplateId { get; set; }                      // null เมื่อ needs_template
-    public int? TemplateVersion { get; set; }
+    public int? TemplateId { get; set; }                      // null เมื่อ needs_template (อ่าน version จาก Template.Version)
     public PlanStatus Status { get; set; }
     public string? ScopeId { get; set; }                      // HQ, SITE-A ... ใช้กรองสิทธิ์ HR
     public string? ManagerEmail { get; set; }
