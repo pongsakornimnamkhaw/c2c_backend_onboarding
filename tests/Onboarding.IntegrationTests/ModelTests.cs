@@ -51,4 +51,8 @@ public class ModelTests
         Assert.Contains("buddy_name text", sql);
         Assert.Contains("buddy_position text", sql);
     }
+
+    [Fact]
+    public void Stores_the_pdpa_consent_time_on_new_hires()
+        => Assert.Contains("pdpa_accepted_at timestamp with time zone,", CreateScript());
 }

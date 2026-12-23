@@ -28,15 +28,27 @@ cd src\Onboarding.Api
 dotnet user-secrets init
 dotnet user-secrets set "Security:NationalIdKey" "<base64 ของ 32 ไบต์>"
 dotnet user-secrets set "ConnectionStrings:Onboarding" "Host=localhost;Port=5432;Database=onboarding;Username=onboarding;Password=<ตรงกับ .env>"
-dotnet run                                  # http://localhost:5253/health
+
+cd ..\..
+dotnet tool restore
+$env:Seed__DevData = "true"                 # ใส่ข้อมูลเดโม่ด้วย (ไม่ตั้ง = เฉพาะข้อมูลอ้างอิง)
+dotnet ef database update -p src\Onboarding.Infrastructure -s src\Onboarding.Api
+Remove-Item Env:Seed__DevData
+dotnet run --project src\Onboarding.Api      # http://localhost:5253/health
 ```
+
+**Seed** ทำงานตอน migrate และรันซ้ำได้
+
+- ข้อมูลอ้างอิง (`Seed/Reference`): ทีม 6 ฝ่าย และแม่แบบพนักงานประจำ เพิ่มเฉพาะที่ยังไม่มี ไม่ทับค่าที่ HR แก้
+- ข้อมูลเดโม่ (`Seed/Dev`): ต้องเปิด `Seed:DevData` เอง ใช้ได้เฉพาะ Development
+- Production ต้องใช้ `dotnet ef database update` หรือ migration bundle เพราะ SQL จาก `dotnet ef migrations script` ไม่รวม seed
 
 สร้างกุญแจ: `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
 กล่องอีเมลทดสอบ: http://localhost:8025
 
 ```powershell
 dotnet build Onboarding.sln
-dotnet test Onboarding.sln
+dotnet test Onboarding.sln                  # เทสต์ seed ใช้ Testcontainers ต้องเปิด Docker
 ```
 
 ## โครงสร้าง
@@ -96,6 +108,6 @@ c2c_backend_onboarding/
 
 ## ยังไม่ได้ทำ / ต้องตัดสินใจ
 
-- Migration แรก (`dotnet ef migrations add Initial`) ยังไม่ได้สร้าง · `AuditLogInterceptor` และ `OutboxClaim` ยังไม่ผ่านการทดสอบกับ PostgreSQL จริง (ต้องใช้ Docker)
+- `OutboxClaim` ยังไม่ผ่านการทดสอบกับ PostgreSQL จริง
 - Endpoint, Worker และ service ส่วนใหญ่ยังเป็น stub
 - PostgreSQL 16 หรือ 17 · object storage ของ Production (Azure Blob ยังรอยืนยัน) · บริการส่งอีเมล · สัญญา API กับ Manpower (คำถามข้อ 1–5 ในสเปกหัวข้อ 19)
