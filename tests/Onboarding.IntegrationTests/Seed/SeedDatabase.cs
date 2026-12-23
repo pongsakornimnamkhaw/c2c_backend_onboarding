@@ -19,13 +19,15 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 
+    public string NewDatabaseConnectionString() => new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+    {
+        Database = "db_" + Guid.NewGuid().ToString("N"),
+    }.ConnectionString;
+
     /// <summary>ประกอบ service แบบเดียวกับแอปจริง (AddInfrastructure) ชี้ไปฐานข้อมูลใหม่</summary>
     public ServiceProvider CreateServices(string environment = "Development", params (string Key, string Value)[] settings)
     {
-        var connection = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
-        {
-            Database = "seed_" + Guid.NewGuid().ToString("N"),
-        }.ConnectionString;
+        var connection = NewDatabaseConnectionString();
 
         var host = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {

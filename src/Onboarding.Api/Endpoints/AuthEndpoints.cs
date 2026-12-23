@@ -1,0 +1,57 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Onboarding.Api.Security;
+using Onboarding.Application.Abstractions;
+using Onboarding.Application.Auth;
+using Onboarding.Application.Common;
+using Onboarding.Domain.Common;
+
+namespace Onboarding.Api.Endpoints;
+
+public sealed record MagicLinkRequest(string? Email);
+public sealed record MagicLinkVerifyRequest(string? Token);
+
+public static class AuthEndpoints
+{
+    public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/auth");
+
+        // ตอบ 202 เสมอ ไม่บอกว่าอีเมลมีในระบบหรือไม่
+        group.MapPost("/magic-link/request", async (MagicLinkRequest req, MagicLinkService links, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Email)) throw Invalid.Field("email", "กรุณาระบุอีเมล");
+            await links.RequestAsync(req.Email, ct);
+            return Results.Accepted();
+        });
+
+        group.MapPost("/magic-link/verify", async (MagicLinkVerifyRequest req, MagicLinkService links, HttpContext context, CancellationToken ct) =>
+        {
+            var session = await links.VerifyAsync(req.Token ?? "", ct);
+            if (session is null)
+                return Results.Problem(title: "ลิงก์ใช้ไม่ได้", detail: "ลิงก์หมดอายุหรือถูกใช้ไปแล้ว กรุณาขอลิงก์ใหม่",
+                    statusCode: StatusCodes.Status401Unauthorized);
+
+            await context.SignInNewHireAsync(session);
+            return Results.Ok(new { session.ExpiresAt, session.PdpaAccepted });
+        });
+
+        group.MapPost("/logout", async (HttpContext context) =>
+        {
+            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Results.NoContent();
+        });
+
+        // ให้ frontend รู้ว่าผู้ใช้เป็นใครเพื่อเลือกหน้าจอ
+        app.MapGroup("/api/auth").RequireSignedIn().MapGet("/me", async (ICurrentUser user, SsoAccountLinker linker, CancellationToken ct) =>
+        {
+            if (user.NewHireSessionId is { } id)
+                return Results.Ok(new UserIdentity(user.Email!, [], false, [], false, false, id));
+
+            return Results.Ok(await linker.ResolveAsync(user.Email!, null, ct)
+                ?? throw new ForbiddenException("อีเมลนี้ไม่มีสิทธิ์ใช้ระบบ"));
+        });
+
+        return app;
+    }
+}

@@ -1,0 +1,49 @@
+# API ของ Dev B (Auth · งาน · เอกสาร · ประเมินโปร · HR Dashboard)
+
+สำหรับทีม frontend และ Dev A · รูปแบบข้อมูลตาม `FRONTEND_CONTRACT_ALIGNMENT.md` · สัญญาเต็มดูที่ `GET /openapi/v1.json` (Development)
+
+## ข้อตกลงร่วม
+
+- JSON เป็น `camelCase` · **enum ทุกตัวเป็นข้อความ `snake_case`** (มีผลกับ endpoint ของ Dev A ด้วย)
+- Error เป็น `ProblemDetails`: `400` ข้อมูลผิด · `401` ยังไม่ล็อกอิน · `403` ไม่มีสิทธิ์ · `409` สถานะไม่พร้อม · `422` ผิดกติกา
+- เรียกจาก browser ต้องใช้ `fetch(url, { credentials: "include" })` · origin ต้องอยู่ใน `Cors:AllowedOrigins` (Development มี `http://localhost:3000`)
+
+## การเข้าระบบ
+
+| ผู้ใช้ | วิธี |
+|---|---|
+| น้องใหม่ | `/welcome?token=…` → `POST /api/auth/magic-link/verify` ได้ cookie `onboarding_session` 7 วัน |
+| พนักงานภายใน | ยังไม่ได้ต่อ Authentik · Development ใช้ header `X-Dev-User` เมื่อเปิด `DevAuth:Enabled` |
+
+session ของน้องใหม่เรียกได้เฉพาะ `/api/auth/*`, `/api/me/*`, `/api/tasks/{id}/start|complete` (งานของตัวเอง) และ `/api/documents/{id}/download-url`
+
+## Endpoints
+
+| Method + path | ผู้ใช้ | Body / query |
+|---|---|---|
+| `POST /api/auth/magic-link/request` | ทุกคน | `{ email }` → `202` เสมอ |
+| `POST /api/auth/magic-link/verify` | ทุกคน | `{ token }` → `{ expiresAt, pdpaAccepted }` |
+| `GET /api/auth/me` · `POST /api/auth/logout` | ล็อกอินแล้ว | บทบาท: `hrScopes`, `teams`, `isManager`, `isBuddy`, `newHireId` |
+| `POST /api/me/pdpa-accept` | น้องใหม่ | ต้องทำก่อนอัปโหลดเอกสาร |
+| `GET /api/me/plan` · `GET /api/me/benefits` | น้องใหม่ | |
+| `POST /api/me/check-in` | น้องใหม่ | ต้องรายงานตัวก่อนรับของ |
+| `POST /api/me/documents` | น้องใหม่ | multipart `taskId`, `file` (pdf/jpg/png ≤ 10 MB) |
+| `POST /api/me/tasks/{id}/receive` · `report-issue` | น้องใหม่เจ้าของงาน | `report-issue`: `{ reason }` |
+| `GET /api/tasks?scope=mine\|team&status=&dueBefore=` | ผู้รับงาน | |
+| `POST /api/tasks/{id}/start` · `complete` · `skip` | ผู้รับงาน | `complete`: `{ companyEmail? }` (ฝ่าย IT) · `skip`: `{ reason? }` |
+| `POST /api/tasks/{id}/ready-for-pickup` | ทีมที่รับงาน | `{ appointmentAt, pickupLocation }` |
+| `GET /api/documents/{id}/download-url` | เจ้าของ, HR ในขอบเขต | ลิงก์อายุ 5 นาที |
+| `POST /api/documents/{id}/review` | HR ในขอบเขต | `{ decision: "approved"\|"rejected", reason? }` |
+| `POST /api/plans/{id}/probation` | หัวหน้าของแผน | `{ criteria: [4 × { name, score?, comment? }], result, extendDays?, comment? }` |
+| `POST /api/plans/{id}/probation/{evalId}/confirm` | HR ในขอบเขต | |
+| `GET /api/hr/dashboard` · `new-hires` · `new-hires/{id}` | HR (กรองตามขอบเขต) | `readiness`: `ready` · `preparing` · `needs_attention` |
+
+`GET /api/hr/new-hires` ให้ `tasks[] { title, teamCode, teamName, dueDate, done }` ต่อคน ใช้แทน `src/mocks/hr.ts` ได้
+
+## สิ่งที่เกี่ยวกับงาน Dev A
+
+- ผู้รับงานประเภทหัวหน้า/Buddy/น้องใหม่ อ่านจาก **แผนปัจจุบัน** (`managerEmail`, `buddyEmail`) ไม่ใช่ `plan_tasks.assignee_email` ที่คัดลอกตอนสร้างแผน
+- `Manpower:Mode = Disabled` → Dev B **ไม่สร้างรายการ outbox** (`sync_status = disabled`) เพราะ `OutboxDispatcher` จะเก็บรายการค้างไว้ส่งเมื่อเปิดใช้ ซึ่งขัดสเปกข้อ 9.2
+- `OutboxDispatcher` ยังไม่อัปเดต `probation_evaluations.sync_status` หลังส่ง · HR detail คำนวณสถานะจาก outbox (`dedupe_key = probation:{evaluationId}`)
+- เพิ่ม `ICurrentUser.NewHireSessionId` และ `IManpowerClient.IsEnabled` (มีค่าเริ่มต้น ของเดิมไม่ต้องแก้)
+- `ErrorHandling` แปลง `BadHttpRequestException` เป็น `400` (เดิมเป็น `500`)

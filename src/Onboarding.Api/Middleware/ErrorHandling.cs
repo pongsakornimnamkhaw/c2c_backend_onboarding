@@ -26,6 +26,11 @@ public sealed class ErrorHandling(RequestDelegate next, ILogger<ErrorHandling> l
                 Title = "ข้อมูลที่ส่งมาไม่ถูกต้อง",
             });
         }
+        catch (BadHttpRequestException ex)
+        {
+            // body/query ผิดรูปแบบ (Development ตั้งให้ minimal API โยน exception)
+            await WriteProblemAsync(context, ex.StatusCode, "ข้อมูลที่ส่งมาไม่ถูกต้อง", "รูปแบบข้อมูลของคำขอไม่ถูกต้อง");
+        }
         catch (ForbiddenException ex)
         {
             await WriteProblemAsync(context, StatusCodes.Status403Forbidden, "ไม่มีสิทธิ์เข้าถึง", ex.Message);

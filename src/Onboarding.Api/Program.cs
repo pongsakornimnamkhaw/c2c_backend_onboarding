@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Onboarding.Api.Endpoints;
 using Onboarding.Api.Endpoints.Hr;
 using Onboarding.Api.Endpoints.Integrations;
@@ -7,6 +9,7 @@ using Onboarding.Api.Workers;
 using Onboarding.Application;
 using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auth;
+using Onboarding.Application.Common;
 using Onboarding.Infrastructure;
 using Serilog;
 
@@ -19,7 +22,17 @@ builder.Host.UseSerilog((ctx, cfg) => cfg
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();   // ต้องมาก่อน AddInfrastructure (AuditLogInterceptor ใช้)
+builder.Services.Configure<AppOptions>(builder.Configuration.GetSection("App"));
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection("Auth"));
+builder.Services.AddSessionCookie();
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
+// enum ใน JSON เป็นข้อความ snake_case ตามสัญญากับ frontend
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)));
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 
@@ -31,7 +44,10 @@ var app = builder.Build();
 
 app.UseMiddleware<ErrorHandling>();
 app.UseSerilogRequestLogging();
+app.UseCors();
+app.UseAuthentication();
 app.UseDevAuthWhenEnabled();   // ล้มตอนสตาร์ตถ้าเปิดนอก Development
+app.UseMiddleware<SessionGuard>();
 app.UseMiddleware<ApiKeyAuth>();
 app.UseMiddleware<AuditContext>();
 
@@ -44,9 +60,15 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 // Map Endpoints เรียงตามตัวอักษร A–Z เพื่อลด Merge Conflict ระหว่าง Dev A / Dev B (ตาม AGENTS.md)
 app.MapAuditEndpoints();
+app.MapAuthEndpoints();
+app.MapDashboardEndpoints();
+app.MapDocumentsEndpoints();
 app.MapManpowerEventsEndpoints();
+app.MapMeEndpoints();
 app.MapOutboxEndpoints();
 app.MapPlansEndpoints();
+app.MapProbationEndpoints();
+app.MapTasksEndpoints();
 app.MapTeamsEndpoints();
 app.MapTemplatesEndpoints();
 

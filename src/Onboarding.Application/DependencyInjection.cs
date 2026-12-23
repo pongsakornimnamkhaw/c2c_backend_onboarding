@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<HandoverService>();
         services.AddScoped<MagicLinkService>();
         services.AddScoped<ManpowerEventHandler>();
+        services.AddScoped<MyPortalQueries>();
         services.AddScoped<NewHireIdentity>();
         services.AddScoped<NotificationService>();
         services.AddScoped<OutboxService>();
