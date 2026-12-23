@@ -1,12 +1,243 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Onboarding.Application.Abstractions;
+using Onboarding.Application.Common;
+using Onboarding.Application.Dashboard;
+using Onboarding.Application.Outbox;
+using Onboarding.Application.Plans;
+using Onboarding.Application.Security;
+using Onboarding.Application.Tasks;
+using Onboarding.Domain.Entities;
+using Onboarding.Domain.Enums;
+
 namespace Onboarding.Application.Notifications;
 
 /// <summary>
-/// สร้างเนื้อหาอีเมลและใส่ลง outbox (ผ่าน OutboxService พร้อม dedupe key) — ไม่ส่งตรงจาก request
-/// ข้อความน้องใหม่ D-14 ต้อนรับ · D-7 สิ่งที่ต้องเตรียม · D-3 เอกสารที่ยังขาด · D-1 ข้อมูลวันแรก ·
-/// สรุปงานรายวันของผู้รับผิดชอบ (1 อีเมลต่อคน) · เตือนหัวหน้าประเมินโปร
-/// ตรวจวันเริ่มล่าสุดและสถานะแผนก่อนสร้างเสมอ · ตัดรายการซ้ำของผู้รับ แผน ประเภทข้อความ และรอบกำหนดเดียวกัน
+/// สร้างอีเมลลง outbox (พร้อม dedupe key) — ไม่ส่งตรง
+/// น้องใหม่ D-14/D-7/D-3/D-1 · สรุปงานรายวัน 1 อีเมลต่อคน · งานขวางวันแรก 7/3/1 วัน · เตือนประเมินทดลองงาน (สเปกข้อ 13)
 /// </summary>
-public class NotificationService
+public sealed class NotificationService(
+    IOnboardingDbContext db,
+    OutboxService outbox,
+    ITokenHasher hasher,
+    IOptions<AppOptions> appOptions,
+    TimeProvider time)
 {
-    // TODO: QueueNewHireMessage / QueueDailyDigest / QueueReadinessAlert / QueueProbationReminder
+    private static readonly int[] NewHireMilestones = [14, 7, 3, 1];
+    private static readonly int[] ReadinessMilestones = [7, 3, 1];
+    public const int DigestWindowDays = 3;
+
+    /// <summary>น้องใหม่แจ้งปัญหา → ทีมเจ้าของงานและ HR ในขอบเขต · ผู้เรียกเป็นคน SaveChanges</summary>
+    public async Task QueueIssueAlertAsync(PlanTask task, string reason, CancellationToken ct = default)
+    {
+        var recipients = (await OwnersAsync(task, task.Plan, ct)).Union(await HrAsync(task.Plan.ScopeId, ct), StringComparer.OrdinalIgnoreCase);
+        var body = $"<p>{Encode(FullName(task.Plan.NewHire))} แจ้งปัญหางาน \"{Encode(task.Title)}\"</p><p>{Encode(reason)}</p>";
+        foreach (var to in recipients)
+            await outbox.EnqueueAsync(OutboxTypes.Email, Payload(to, "แจ้งปัญหาการรับของ", body), ct: ct);
+    }
+
+    /// <summary>งานประจำวันของ scheduler — รันซ้ำวันเดิมได้ ไม่ส่งซ้ำ</summary>
+    /// <returns>จำนวนอีเมลที่เพิ่มเข้า outbox</returns>
+    public async Task<int> QueueDailyAsync(DateOnly today, CancellationToken ct = default)
+    {
+        var plans = await db.OnboardingPlans
+            .Include(p => p.NewHire)
+            .Include(p => p.Tasks).ThenInclude(t => t.AssigneeTeam)
+            .Include(p => p.Evaluations)
+            .Where(p => p.Status == PlanStatus.Active)
+            .ToListAsync(ct);
+
+        var queued = 0;
+        foreach (var plan in plans)
+        {
+            queued += await QueueNewHireAsync(plan, today, ct);
+            queued += await QueueReadinessAsync(plan, today, ct);
+            queued += await QueueProbationAsync(plan, today, ct);
+        }
+        queued += await QueueDigestAsync(plans, today, ct);
+        return queued;
+    }
+
+    private async Task<int> QueueNewHireAsync(OnboardingPlan plan, DateOnly today, CancellationToken ct)
+    {
+        var hire = plan.NewHire;
+        var to = hire.PersonalEmail ?? hire.CompanyEmail;
+        var daysLeft = hire.StartDate.DayNumber - today.DayNumber;
+        if (to is null || daysLeft < 1 || daysLeft > NewHireMilestones[0]) return 0;
+
+        var milestone = NewHireMilestones.Where(m => m >= daysLeft).Min();
+        var prefix = $"nh:{plan.Id}:{hire.StartDate:yyyyMMdd}:";
+        var key = prefix + milestone;
+
+        // รับข้อมูลช้ากว่าวันเตือน: ยังไม่เคยส่งอะไรเลยและเลยวัน D-14 มาแล้ว → สรุปครั้งเดียว
+        var late = daysLeft < NewHireMilestones[0]
+            && !await db.OutboxMessages.AnyAsync(m => m.DedupeKey != null && m.DedupeKey.StartsWith(prefix), ct);
+
+        var openTasks = plan.Tasks.Where(t => t.AssigneeType == AssigneeType.NewHire && TaskQueries.IsOpen(t.Status)).ToList();
+        var (subject, body) = late
+            ? ("สรุปสิ่งที่ต้องทำก่อนเริ่มงาน", $"<p>ยินดีต้อนรับ เริ่มงานวันที่ {hire.StartDate:yyyy-MM-dd}</p>{TaskList(openTasks)}")
+            : milestone switch
+            {
+                14 => ("ยินดีต้อนรับสู่ทีม", $"<p>เริ่มงานวันที่ {hire.StartDate:yyyy-MM-dd}</p>"),
+                7 => ("สิ่งที่ต้องเตรียมก่อนเริ่มงาน", TaskList(openTasks)),
+                3 => ("เอกสารที่ยังขาด", TaskList([.. openTasks.Where(t => t.RequiresUpload)])),
+                _ => ("ข้อมูลวันแรก", await FirstDayBodyAsync(plan, ct)),
+            };
+        body += $"<p><a href=\"{appOptions.Value.FrontendBaseUrl.TrimEnd('/')}/welcome\">ขอลิงก์เข้าสู่ระบบ</a></p>";
+
+        var queued = await QueueAsync(to, subject, body, key, ct);
+
+        var critical = plan.Tasks.Where(t => (t.IsMandatory || t.IsBlocking) && TaskQueries.IsOpen(t.Status) && t.DueDate <= today).ToList();
+        if (late && queued == 1 && critical.Count > 0)
+        {
+            foreach (var hr in await HrAsync(plan.ScopeId, ct))
+                queued += await QueueAsync(hr, "รับข้อมูลช้า: มีงานสำคัญค้าง",
+                    $"<p>{Encode(FullName(hire))}</p>{TaskList(critical)}", $"nh-late-hr:{plan.Id}:{Who(hr)}", ct);
+        }
+        return queued;
+    }
+
+    private async Task<int> QueueReadinessAsync(OnboardingPlan plan, DateOnly today, CancellationToken ct)
+    {
+        var start = plan.NewHire.StartDate;
+        var daysLeft = start.DayNumber - today.DayNumber;
+        if (daysLeft < 1 || daysLeft > ReadinessMilestones[0]) return 0;
+
+        var milestone = ReadinessMilestones.Where(m => m >= daysLeft).Min();
+        var unready = plan.Tasks.Where(t => t.IsBlocking && !DashboardQueries.IsReady(t)).ToList();
+        if (unready.Count == 0) return 0;
+
+        var perRecipient = new Dictionary<string, List<PlanTask>>(StringComparer.OrdinalIgnoreCase);
+        var hr = await HrAsync(plan.ScopeId, ct);
+        foreach (var task in unready)
+            foreach (var to in (await OwnersAsync(task, plan, ct)).Union(hr, StringComparer.OrdinalIgnoreCase))
+                (perRecipient.TryGetValue(to, out var list) ? list : perRecipient[to] = []).Add(task);
+
+        var queued = 0;
+        foreach (var (to, tasks) in perRecipient)
+        {
+            queued += await QueueAsync(to, $"งานก่อนวันเริ่มงานยังไม่พร้อม: {FullName(plan.NewHire)}",
+                $"<p>เริ่มงาน {start:yyyy-MM-dd}</p>{TaskList(tasks)}",
+                $"ready:{plan.Id}:{start:yyyyMMdd}:{milestone}:{Who(to)}", ct);
+        }
+        return queued;
+    }
+
+    private async Task<int> QueueProbationAsync(OnboardingPlan plan, DateOnly today, CancellationToken ct)
+    {
+        if (plan.ProbationDueDate is not { } due) return 0;
+        var decided = plan.Evaluations.Any(e => e.HrConfirmedBy != null && e.ManagerResult != ProbationResult.Extend);
+        if (decided || today < DueDateCalculator.ProbationAlertDate(plan.NewHire.StartDate, due)) return 0;
+
+        var name = FullName(plan.NewHire);
+        var pending = plan.Evaluations.Any(e => e.HrConfirmedBy == null);
+        var queued = 0;
+
+        if (!pending && plan.ManagerEmail is not null && today <= due)
+        {
+            queued += await QueueAsync(plan.ManagerEmail, $"ถึงรอบประเมินทดลองงาน: {name}",
+                $"<p>ครบกำหนด {due:yyyy-MM-dd}</p>", $"prob:{plan.Id}:{due:yyyyMMdd}", ct);
+            // งาน "เปิดประเมิน" ของระบบถือว่าทำแล้ว
+            foreach (var task in plan.Tasks.Where(t => t.AssigneeType == AssigneeType.System
+                         && t.Stage == OnboardingStage.Probation && t.Status == PlanTaskStatus.Todo && !t.RequiresHandover))
+            {
+                task.Start();
+                task.Complete("system", time.GetUtcNow());
+            }
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (today > due)
+        {
+            foreach (var hr in await HrAsync(plan.ScopeId, ct))
+                queued += await QueueAsync(hr, $"ประเมินทดลองงานเลยกำหนด: {name}",
+                    $"<p>ครบกำหนด {due:yyyy-MM-dd} และยังไม่มีผลที่ยืนยันแล้ว</p>",
+                    $"prob-overdue:{plan.Id}:{due:yyyyMMdd}:{Who(hr)}", ct);
+        }
+        return queued;
+    }
+
+    private async Task<int> QueueDigestAsync(List<OnboardingPlan> plans, DateOnly today, CancellationToken ct)
+    {
+        var until = today.AddDays(DigestWindowDays);
+        var perRecipient = new Dictionary<string, List<PlanTask>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var plan in plans)
+            foreach (var task in plan.Tasks.Where(t => TaskQueries.IsOpen(t.Status) && t.Status != PlanTaskStatus.ReadyForPickup && t.DueDate <= until))
+                foreach (var to in await OwnersAsync(task, plan, ct))
+                    (perRecipient.TryGetValue(to, out var list) ? list : perRecipient[to] = []).Add(task);
+
+        var queued = 0;
+        foreach (var (to, tasks) in perRecipient)
+        {
+            var overdue = tasks.Count(t => t.DueDate < today);
+            queued += await QueueAsync(to, $"งานประจำวัน {tasks.Count} รายการ (เลยกำหนด {overdue})",
+                TaskList(tasks), $"digest:{today:yyyyMMdd}:{Who(to)}", ct);
+        }
+        return queued;
+    }
+
+    private async Task<string> FirstDayBodyAsync(OnboardingPlan plan, CancellationToken ct)
+    {
+        var infos = await db.FirstDayInfos.AsNoTracking()
+            .Where(i => i.TemplateId == plan.TemplateId)
+            .ToListAsync(ct);
+        var info = infos
+            .Where(i => (i.Department is null || i.Department == plan.NewHire.Department)
+                && (i.WorkLocation is null || i.WorkLocation == plan.NewHire.WorkLocation))
+            .OrderByDescending(i => (i.Department is null ? 0 : 2) + (i.WorkLocation is null ? 0 : 1))
+            .FirstOrDefault();
+        return info is null
+            ? "<p>พรุ่งนี้วันเริ่มงาน กรุณาติดต่อ HR เพื่อยืนยันเวลาและสถานที่</p>"
+            : $"<p>เวลา {info.ArrivalTime:HH\\:mm} ที่ {Encode(info.Location)}</p><p>การแต่งกาย: {Encode(info.DressCode)}</p><p>{Encode(info.ContactNote)}</p>";
+    }
+
+    /// <summary>อีเมลของผู้รับผิดชอบงาน (ตรงกับกติกาใน TaskAccess)</summary>
+    private async Task<IReadOnlyList<string>> OwnersAsync(PlanTask task, OnboardingPlan plan, CancellationToken ct)
+    {
+        string? single = task.AssigneeType switch
+        {
+            AssigneeType.Manager => plan.ManagerEmail,
+            AssigneeType.Buddy => plan.BuddyEmail,
+            AssigneeType.NewHire => plan.NewHire.CompanyEmail ?? plan.NewHire.PersonalEmail,
+            AssigneeType.Team => task.AssigneeEmail,
+            _ => null,
+        };
+        if (single is not null) return [single];
+        if (task.AssigneeType != AssigneeType.Team) return [];
+
+        return await db.TeamMembers.AsNoTracking()
+            .Where(m => m.TeamId == task.AssigneeTeamId)
+            .Select(m => m.EmployeeEmail)
+            .ToListAsync(ct);
+    }
+
+    private async Task<IReadOnlyList<string>> HrAsync(string? scopeId, CancellationToken ct)
+        => await db.UserRoles.AsNoTracking()
+            .Where(r => r.Role == Roles.Hr && (r.ScopeId == ScopeAuthorizer.AllScopes || r.ScopeId == scopeId))
+            .Select(r => r.EmployeeEmail)
+            .Distinct()
+            .ToListAsync(ct);
+
+    private async Task<int> QueueAsync(string to, string subject, string body, string dedupeKey, CancellationToken ct)
+    {
+        if (!await outbox.EnqueueAsync(OutboxTypes.Email, Payload(to, subject, body), dedupeKey, ct)) return 0;
+        await db.SaveChangesAsync(ct);   // ทีละรายการ: รายการถัดไปเห็นคีย์นี้แล้ว
+        return 1;
+    }
+
+    /// <summary>ไม่ใส่อีเมลตรง ๆ ใน dedupe key</summary>
+    private string Who(string email) => hasher.Hash(email.ToLowerInvariant())[..16];
+
+    private static string Payload(string to, string subject, string body)
+        => JsonSerializer.Serialize(new EmailOutboxPayload(to, subject, body), JsonSerializerOptions.Web);
+
+    private static string TaskList(IReadOnlyCollection<PlanTask> tasks) => tasks.Count == 0
+        ? "<p>ไม่มีรายการค้าง</p>"
+        : "<ul>" + string.Concat(tasks.OrderBy(t => t.DueDate).Select(t => $"<li>{Encode(t.Title)} (ครบ {t.DueDate:yyyy-MM-dd})</li>")) + "</ul>";
+
+    private static string FullName(NewHire n) => $"{n.FirstNameTh} {n.LastNameTh}";
+
+    private static string Encode(string? text) => WebUtility.HtmlEncode(text ?? "");
 }

@@ -3,6 +3,9 @@ namespace Onboarding.Application.Abstractions;
 /// <summary>ขาออกไป Manpower — ส่งเฉพาะผลที่ HR ยืนยันแล้ว ไม่มีฟิลด์สั่งเปลี่ยนสถานะตำแหน่ง (สเปกหัวข้อ 9.2)</summary>
 public interface IManpowerClient
 {
+    /// <summary>false = ปิดการส่ง (Manpower:Mode = Disabled)</summary>
+    bool IsEnabled => true;
+
     Task<ManpowerSendResult> SendProbationResultAsync(ProbationResultMessage message, CancellationToken ct = default);
 }
 

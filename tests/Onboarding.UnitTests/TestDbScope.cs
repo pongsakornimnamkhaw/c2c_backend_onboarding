@@ -8,6 +8,7 @@ namespace Onboarding.UnitTests;
 internal sealed class FakeCurrentUser(string? email) : ICurrentUser
 {
     public string? Email { get; set; } = email;
+    public int? NewHireSessionId { get; set; }
 }
 
 internal sealed class FakeNationalIdEncryptor : INationalIdEncryptor

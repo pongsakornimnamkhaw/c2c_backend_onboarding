@@ -1,9 +1,15 @@
 using Microsoft.Extensions.DependencyInjection;
 using Onboarding.Application.Auditing;
+using Onboarding.Application.Auth;
+using Onboarding.Application.Dashboard;
+using Onboarding.Application.Documents;
 using Onboarding.Application.Integrations;
+using Onboarding.Application.Notifications;
 using Onboarding.Application.Outbox;
 using Onboarding.Application.Plans;
+using Onboarding.Application.Probation;
 using Onboarding.Application.Security;
+using Onboarding.Application.Tasks;
 using Onboarding.Application.Templates;
 
 namespace Onboarding.Application;
@@ -15,14 +21,24 @@ public static class DependencyInjection
         // เรียงตามตัวอักษร A–Z เพื่อลด Merge Conflict ระหว่าง Dev A / Dev B (ตาม AGENTS.md)
         services.AddScoped<AuditTrail>();
         services.AddScoped<BenefitRuleService>();
+        services.AddScoped<DashboardQueries>();
+        services.AddScoped<DocumentReviewService>();
         services.AddScoped<FirstDayInfoService>();
+        services.AddScoped<HandoverService>();
+        services.AddScoped<MagicLinkService>();
         services.AddScoped<ManpowerEventHandler>();
+        services.AddScoped<NewHireIdentity>();
+        services.AddScoped<NotificationService>();
         services.AddScoped<OutboxService>();
         services.AddScoped<PlanCancellation>();
         services.AddScoped<PlanGenerator>();
         services.AddScoped<PlanRescheduler>();
         services.AddScoped<PlanTaskEditor>();
+        services.AddScoped<ProbationService>();
         services.AddScoped<ScopeAuthorizer>();
+        services.AddScoped<SsoAccountLinker>();
+        services.AddScoped<TaskAccess>();
+        services.AddScoped<TaskQueries>();
         services.AddScoped<TeamRoleService>();
         services.AddScoped<TemplateService>();
         return services;
