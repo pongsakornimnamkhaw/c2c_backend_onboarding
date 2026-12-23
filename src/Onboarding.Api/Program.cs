@@ -1,5 +1,9 @@
+using Onboarding.Api.Endpoints;
+using Onboarding.Api.Endpoints.Hr;
+using Onboarding.Api.Endpoints.Integrations;
 using Onboarding.Api.Middleware;
 using Onboarding.Api.Security;
+using Onboarding.Api.Workers;
 using Onboarding.Application;
 using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auth;
@@ -19,13 +23,17 @@ builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection("Auth")
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 
-// Worker (OutboxDispatcher, DailyScheduler) ยังไม่ลงทะเบียน — ลงเมื่อ implement แล้ว
-// ถ้ารันหลาย instance: dispatcher ต้อง claim ด้วย OutboxClaim.ClaimBatchAsync และ scheduler ต้องใส่ DedupeKey ทุกรายการ
+if (builder.Configuration.GetValue("Workers:OutboxEnabled", true))
+    builder.Services.AddHostedService<OutboxDispatcher>();
+// DailyScheduler (Dev B) ลงทะเบียนเมื่อ implement แล้ว — ต้องใส่ DedupeKey ทุกรายการ
 
 var app = builder.Build();
 
+app.UseMiddleware<ErrorHandling>();
 app.UseSerilogRequestLogging();
 app.UseDevAuthWhenEnabled();   // ล้มตอนสตาร์ตถ้าเปิดนอก Development
+app.UseMiddleware<ApiKeyAuth>();
+app.UseMiddleware<AuditContext>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -34,7 +42,13 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// TODO: map endpoints — Auth, Me, Tasks, Plans, Documents, Probation, Hr/*, Integrations/Manpower
+// Map Endpoints เรียงตามตัวอักษร A–Z เพื่อลด Merge Conflict ระหว่าง Dev A / Dev B (ตาม AGENTS.md)
+app.MapAuditEndpoints();
+app.MapManpowerEventsEndpoints();
+app.MapOutboxEndpoints();
+app.MapPlansEndpoints();
+app.MapTeamsEndpoints();
+app.MapTemplatesEndpoints();
 
 app.Run();
 
