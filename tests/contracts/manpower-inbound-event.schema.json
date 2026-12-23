@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ManpowerInboundEvent",
+  "type": "object",
+  "required": ["eventId", "eventType", "occurredAt", "employee"],
+  "properties": {
+    "eventId": { "type": "string", "minLength": 1 },
+    "eventType": {
+      "type": "string",
+      "enum": ["new_hire.accepted", "new_hire.start_date_changed", "new_hire.cancelled"]
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "cancelReason": { "type": ["string", "null"] },
+    "employee": {
+      "type": "object",
+      "required": ["manpowerEmployeeId", "firstNameTh", "lastNameTh", "employmentType", "startDate"],
+      "properties": {
+        "manpowerEmployeeId": { "type": "string", "minLength": 1 },
+        "manpowerRequestId": { "type": ["string", "null"] },
+        "firstNameTh": { "type": "string", "minLength": 1 },
+        "lastNameTh": { "type": "string", "minLength": 1 },
+        "firstNameEn": { "type": ["string", "null"] },
+        "lastNameEn": { "type": ["string", "null"] },
+        "nationalId": { "type": ["string", "null"] },
+        "phone": { "type": ["string", "null"] },
+        "personalEmail": { "type": ["string", "null"], "format": "email" },
+        "employmentType": { "type": "string", "enum": ["permanent", "contract", "daily", "intern"] },
+        "startDate": { "type": "string", "format": "date" },
+        "hiredDate": { "type": ["string", "null"], "format": "date" },
+        "department": { "type": ["string", "null"] },
+        "position": { "type": ["string", "null"] },
+        "workLocation": { "type": ["string", "null"] },
+        "managerEmail": { "type": ["string", "null"], "format": "email" },
+        "managerName": { "type": ["string", "null"] },
+        "scopeId": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

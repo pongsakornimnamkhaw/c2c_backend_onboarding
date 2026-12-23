@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ManpowerProbationResult",
+  "type": "object",
+  "required": ["eventId", "manpowerEmployeeId", "result", "probationEndDate", "confirmedBy", "confirmedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "manpowerEmployeeId": { "type": "string", "minLength": 1 },
+    "manpowerRequestId": { "type": ["string", "null"] },
+    "result": { "type": "string", "enum": ["passed", "failed", "extended"] },
+    "probationEndDate": { "type": "string", "format": "date" },
+    "extendedUntil": { "type": ["string", "null"], "format": "date" },
+    "confirmedBy": { "type": "string", "format": "email" },
+    "confirmedAt": { "type": "string", "format": "date-time" }
+  }
+}

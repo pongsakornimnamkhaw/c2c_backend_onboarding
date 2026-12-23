@@ -8,6 +8,12 @@ public interface ICurrentUser
 
     bool IsAuthenticated => Email is not null;
 
-    /// <summary>ค่าที่ใช้เขียน actor_email: อีเมลผู้ใช้ หรือ "system" เมื่อไม่มีผู้ใช้ (worker)</summary>
-    string ActorEmail => Email ?? "system";
+    /// <summary>มีค่าเมื่อเป็น session จาก magic link ของน้องใหม่ — ใช้จำกัดสิทธิ์ให้เหลือเฉพาะของตัวเอง</summary>
+    int? NewHireSessionId => null;
+
+    /// <summary>
+    /// ค่าที่ใช้เขียน actor_email / completed_by: อีเมลบริษัทของผู้ใช้ หรือ "system" เมื่อไม่มีผู้ใช้ (worker)
+    /// session จาก magic link ใช้ new_hire:{id} เพราะ Email เป็นอีเมลส่วนตัวที่ห้ามเก็บลง audit (PII)
+    /// </summary>
+    string ActorEmail => NewHireSessionId is { } id ? $"new_hire:{id}" : Email ?? "system";
 }

@@ -382,6 +382,10 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("national_id_encrypted");
 
+                    b.Property<DateTimeOffset?>("PdpaAcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pdpa_accepted_at");
+
                     b.Property<string>("PersonalEmail")
                         .HasColumnType("text")
                         .HasColumnName("personal_email");
