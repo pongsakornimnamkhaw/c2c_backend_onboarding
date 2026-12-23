@@ -12,6 +12,7 @@ public class PlanTask
     public required string TaskCode { get; set; }             // unique ต่อแผน (PlanId, TaskCode)
     public required string Title { get; set; }
     public string? Description { get; set; }
+    public OnboardingStage Stage { get; set; } = OnboardingStage.PreBoarding;
     public string? Category { get; set; }
     public AssigneeType AssigneeType { get; set; }
     public int? AssigneeTeamId { get; set; }                  // FK → teams.id (บังคับมีค่าเมื่อ AssigneeType = Team)
