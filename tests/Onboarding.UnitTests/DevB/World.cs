@@ -157,7 +157,7 @@ internal sealed class World : IDisposable
     public TaskQueries Tasks => new(Db, User, Identity, Time);
     public DocumentReviewService Documents => new(Db, User, Identity, Auth, Audit, Storage, Time);
     public ProbationService Probation => new(Db, User, Auth, Audit, Outbox, Manpower, Time);
-    public DashboardQueries Dashboard => new(Db, Auth, Audit, new FakeNationalIdEncryptor(), Time);
+    public DashboardQueries Dashboard => new(Db, Auth, Audit, new(() => new FakeNationalIdEncryptor()), Time);
 
     public void Dispose() => _scope.Dispose();
 }

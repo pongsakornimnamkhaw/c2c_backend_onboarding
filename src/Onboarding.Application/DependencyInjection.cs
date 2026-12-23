@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auditing;
 using Onboarding.Application.Auth;
 using Onboarding.Application.Dashboard;
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<DocumentReviewService>();
         services.AddScoped<FirstDayInfoService>();
         services.AddScoped<HandoverService>();
+        services.AddScoped(sp => new Lazy<INationalIdEncryptor>(sp.GetRequiredService<INationalIdEncryptor>));
         services.AddScoped<MagicLinkService>();
         services.AddScoped<ManpowerEventHandler>();
         services.AddScoped<MyPortalQueries>();

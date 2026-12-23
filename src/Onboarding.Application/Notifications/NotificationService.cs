@@ -223,8 +223,19 @@ public sealed class NotificationService(
     private async Task<int> QueueAsync(string to, string subject, string body, string dedupeKey, CancellationToken ct)
     {
         if (!await outbox.EnqueueAsync(OutboxTypes.Email, Payload(to, subject, body), dedupeKey, ct)) return 0;
-        await db.SaveChangesAsync(ct);   // ทีละรายการ: รายการถัดไปเห็นคีย์นี้แล้ว
-        return 1;
+        try
+        {
+            await db.SaveChangesAsync(ct);   // ทีละรายการ: รายการถัดไปเห็นคีย์นี้แล้ว
+            return 1;
+        }
+        catch (DbUpdateException)
+        {
+            // instance อื่นใส่คีย์เดียวกันไปก่อน (unique index) — ทิ้งของเราแล้วทำต่อ
+            foreach (var duplicate in db.OutboxMessages.Local.Where(m => m.DedupeKey == dedupeKey).ToList())
+                db.OutboxMessages.Remove(duplicate);
+            if (!await db.OutboxMessages.AsNoTracking().AnyAsync(m => m.DedupeKey == dedupeKey, ct)) throw;
+            return 0;
+        }
     }
 
     /// <summary>ไม่ใส่อีเมลตรง ๆ ใน dedupe key</summary>

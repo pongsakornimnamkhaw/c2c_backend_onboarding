@@ -42,6 +42,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public const string It = "it.demo@example.com";
     public const string Manager = "somchai@example.com";
     public const string NewHire = "palm.demo@example.com";
+    public const string InboundKey = "test-inbound-key";
 
     private readonly string _connection;
 
@@ -65,6 +66,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Onboarding", _connection);
         builder.UseSetting("DevAuth:Enabled", "true");
+        builder.UseSetting("Integrations:InboundApiKey", InboundKey);
         builder.UseSetting("Seed:DevData", "true");
         builder.UseSetting("Workers:OutboxEnabled", "false");
         builder.UseSetting("Workers:DailySchedulerEnabled", "false");

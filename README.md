@@ -97,6 +97,13 @@ c2c_backend_onboarding/
 └── Onboarding.sln
 ```
 
+## Worker
+
+| ค่า | ค่าเริ่มต้น | ทำอะไร |
+|---|---|---|
+| `Workers:OutboxEnabled` | `true` | ส่งรายการใน outbox |
+| `Workers:DailySchedulerEnabled` | `true` | 08:00 (Asia/Bangkok) เข้าคิวอีเมลเตือนประจำวัน · สตาร์ตหลัง 08:00 จะรันชดเชยทันที |
+
 ## กติกาที่ระบบบังคับไว้
 
 - **ชั้นในไม่รู้จักชั้นนอก** Domain ← Application ← Infrastructure / Api และ interface ทุกตัวที่ Infrastructure implement ต้องประกาศที่ Application (`LayeringTests` ตรวจให้)
@@ -109,5 +116,5 @@ c2c_backend_onboarding/
 ## ยังไม่ได้ทำ / ต้องตัดสินใจ
 
 - `OutboxClaim` ยังไม่ผ่านการทดสอบกับ PostgreSQL จริง
-- Endpoint, Worker และ service ส่วนใหญ่ยังเป็น stub
+- ยังไม่ได้ต่อ Authentik (OIDC) สำหรับพนักงานภายใน · รายละเอียด API และข้อที่ต้องตกลงกันอยู่ใน [docs/DEVB_API.md](docs/DEVB_API.md)
 - PostgreSQL 16 หรือ 17 · object storage ของ Production (Azure Blob ยังรอยืนยัน) · บริการส่งอีเมล · สัญญา API กับ Manpower (คำถามข้อ 1–5 ในสเปกหัวข้อ 19)

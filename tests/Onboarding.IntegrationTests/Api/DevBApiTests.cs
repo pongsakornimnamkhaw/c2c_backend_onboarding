@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Onboarding.IntegrationTests.Seed;
 
@@ -153,6 +154,20 @@ public class DevBApiTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         var me = await app.SignInNewHireAsync();
         me.DefaultRequestHeaders.Add("Origin", "https://evil.example");
         Assert.Equal(403, await me.PostAsync("/api/me/check-in", NoBody).StatusAsync());
+    }
+
+    [Fact]
+    public async Task Dashboard_works_before_the_national_id_key_is_configured()
+    {
+        await using var app = await ApiFactory.CreateAsync(postgres);
+        await using var noKey = app.WithWebHostBuilder(b => b.UseSetting("Security:NationalIdKey", ""));
+        var hr = noKey.CreateClient();
+        hr.DefaultRequestHeaders.Add("X-Dev-User", ApiFactory.Hr);
+        var newHireId = await app.QueryAsync(db => db.NewHires.Where(n => n.ManpowerEmployeeId == "DEMO-0001").Select(n => n.Id).SingleAsync());
+
+        Assert.Equal(200, await hr.GetAsync("/api/hr/dashboard").StatusAsync());
+        Assert.Equal(200, await hr.GetAsync("/api/hr/new-hires").StatusAsync());
+        Assert.Equal(200, await hr.GetAsync($"/api/hr/new-hires/{newHireId}").StatusAsync());   // ไม่มีเลขบัตร = ไม่ต้องใช้กุญแจ
     }
 
     [Fact]

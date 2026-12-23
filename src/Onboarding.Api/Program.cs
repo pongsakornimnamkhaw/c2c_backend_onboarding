@@ -38,7 +38,8 @@ builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 
 if (builder.Configuration.GetValue("Workers:OutboxEnabled", true))
     builder.Services.AddHostedService<OutboxDispatcher>();
-// DailyScheduler (Dev B) ลงทะเบียนเมื่อ implement แล้ว — ต้องใส่ DedupeKey ทุกรายการ
+if (builder.Configuration.GetValue("Workers:DailySchedulerEnabled", true))
+    builder.Services.AddHostedService<DailyScheduler>();
 
 var app = builder.Build();
 

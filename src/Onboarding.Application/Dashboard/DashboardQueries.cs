@@ -76,7 +76,7 @@ public sealed class DashboardQueries(
     IOnboardingDbContext db,
     ScopeAuthorizer auth,
     AuditTrail audit,
-    INationalIdEncryptor encryptor,
+    Lazy<INationalIdEncryptor> encryptor,   // สร้างเมื่อต้องถอดรหัสจริง: ตัว encryptor ล้มถ้ายังไม่ตั้งกุญแจ
     TimeProvider time)
 {
     public const string Ready = "ready";
@@ -149,7 +149,7 @@ public sealed class DashboardQueries(
         string? nationalId = null;
         if (hire.NationalIdEncrypted is not null)
         {
-            nationalId = encryptor.Decrypt(hire.NationalIdEncrypted);
+            nationalId = encryptor.Value.Decrypt(hire.NationalIdEncrypted);
             audit.Record("national_id_viewed", "new_hires", hire.Id);   // บันทึกว่าใครดู ไม่บันทึกค่า
             await db.SaveChangesAsync(ct);
         }

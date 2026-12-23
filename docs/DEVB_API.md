@@ -17,6 +17,8 @@
 
 session ของน้องใหม่เรียกได้เฉพาะ `/api/auth/*`, `/api/me/*`, `/api/tasks/{id}/start|complete` (งานของตัวเอง) และ `/api/documents/{id}/download-url`
 
+`history[].by` และ audit ของน้องใหม่ที่เข้าด้วย magic link เป็น `new_hire:{id}` ไม่ใช่อีเมลส่วนตัว
+
 ## Endpoints
 
 | Method + path | ผู้ใช้ | Body / query |
@@ -40,6 +42,11 @@ session ของน้องใหม่เรียกได้เฉพาะ
 
 `GET /api/hr/new-hires` ให้ `tasks[] { title, teamCode, teamName, dueDate, done }` ต่อคน ใช้แทน `src/mocks/hr.ts` ได้
 
+## อีเมลอัตโนมัติ (`DailyScheduler` 08:00 Asia/Bangkok)
+
+น้องใหม่ D-14/7/3/1 · งานขวางวันแรกที่ยังไม่พร้อม D-7/3/1 · สรุปงานรายวันต่อผู้รับ · เตือนประเมินทดลองงาน
+ทุกรายการมี `dedupe_key` จึงรีสตาร์ตหรือรันหลาย instance ได้โดยไม่ส่งซ้ำ
+
 ## สิ่งที่เกี่ยวกับงาน Dev A
 
 - ผู้รับงานประเภทหัวหน้า/Buddy/น้องใหม่ อ่านจาก **แผนปัจจุบัน** (`managerEmail`, `buddyEmail`) ไม่ใช่ `plan_tasks.assignee_email` ที่คัดลอกตอนสร้างแผน
@@ -47,3 +54,7 @@ session ของน้องใหม่เรียกได้เฉพาะ
 - `OutboxDispatcher` ยังไม่อัปเดต `probation_evaluations.sync_status` หลังส่ง · HR detail คำนวณสถานะจาก outbox (`dedupe_key = probation:{evaluationId}`)
 - เพิ่ม `ICurrentUser.NewHireSessionId` และ `IManpowerClient.IsEnabled` (มีค่าเริ่มต้น ของเดิมไม่ต้องแก้)
 - `ErrorHandling` แปลง `BadHttpRequestException` เป็น `400` (เดิมเป็น `500`)
+- `PlanGenerator` ไม่คัดลอกอีเมลส่วนตัวลง `plan_tasks.assignee_email` แล้ว (เดิมถูกบันทึกลง audit_logs)
+- `POST /api/integrations/manpower/events` รับ enum เป็นข้อความได้หลังตั้ง JSON converter (`employmentType: "permanent"`)
+- **ควรแก้:** ถ้า Manpower ไม่ส่ง `scopeId` แผนจะได้ `scope_id = work_location` (`office`/`site`) ซึ่งไม่ตรงกับขอบเขต HR (`HQ`, `SITE-A`) ทำให้ HR มองไม่เห็นแผน ต้องตกลงกติกาแปลงค่า
+- **ยังขาด:** ยังไม่ได้ต่อ Authentik (OIDC) · magic link ขอได้ถึง 7 วันหลังเริ่มงาน หลังจากนั้นน้องใหม่เข้าระบบไม่ได้จนกว่าจะต่อ SSO

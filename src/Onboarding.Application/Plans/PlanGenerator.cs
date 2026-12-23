@@ -144,7 +144,8 @@ public sealed class PlanGenerator(IOnboardingDbContext db, ScopeAuthorizer auth,
     {
         AssigneeType.Manager => plan.ManagerEmail,
         AssigneeType.Buddy => plan.BuddyEmail,
-        AssigneeType.NewHire => hire.CompanyEmail ?? hire.PersonalEmail,
+        // ไม่ใช้อีเมลส่วนตัว: ค่านี้ถูกบันทึกลง audit_logs (PII) · เจ้าของงานของน้องใหม่หาได้จากแผน
+        AssigneeType.NewHire => hire.CompanyEmail,
         _ => null,
     };
 }
