@@ -74,35 +74,24 @@ public sealed class ManpowerEventHandler(
     {
         var p = evt.Employee;
         var hire = await db.NewHires.FirstOrDefaultAsync(n => n.ManpowerEmployeeId == p.ManpowerEmployeeId, ct);
-        if (hire is null)
+        var existingPlan = hire is null ? null : await db.OnboardingPlans.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.NewHireId == hire.Id && x.Status != PlanStatus.Completed && x.Status != PlanStatus.Cancelled, ct);
+
+        // แผนยังเปิดอยู่ = ไม่แตะข้อมูลเดิม (เปลี่ยนวันเริ่มงานต้องมาทาง start_date_changed)
+        // ไม่มีแผนเปิด (คนใหม่ หรือรับซ้ำหลังยกเลิก) = ข้อมูลใน event คือข้อมูลล่าสุด
+        if (existingPlan is null)
         {
-            hire = new NewHire
+            if (hire is null)
             {
-                ManpowerEmployeeId = p.ManpowerEmployeeId.Trim(),
-                ManpowerRequestId = p.ManpowerRequestId,
-                FirstNameTh = p.FirstNameTh.Trim(),
-                LastNameTh = p.LastNameTh.Trim(),
-                FirstNameEn = p.FirstNameEn,
-                LastNameEn = p.LastNameEn,
-                NationalIdEncrypted = string.IsNullOrWhiteSpace(p.NationalId) ? null : encryptor.Encrypt(p.NationalId),
-                Phone = p.Phone,
-                PersonalEmail = p.PersonalEmail?.Trim().ToLowerInvariant(),
-                EmploymentType = p.EmploymentType,
-                StartDate = p.StartDate,
-                HiredDate = p.HiredDate,
-                Department = p.Department,
-                Position = p.Position,
-                WorkLocation = p.WorkLocation,
-            };
-            db.NewHires.Add(hire);
+                hire = new NewHire { ManpowerEmployeeId = p.ManpowerEmployeeId.Trim(), FirstNameTh = p.FirstNameTh, LastNameTh = p.LastNameTh };
+                db.NewHires.Add(hire);
+            }
+            Apply(hire, p);
             await db.SaveChangesAsync(ct);
         }
 
-        var existingPlan = await db.OnboardingPlans.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.NewHireId == hire.Id && x.Status != PlanStatus.Completed && x.Status != PlanStatus.Cancelled, ct);
-
         var plan = existingPlan ?? await planGenerator.GenerateAsync(
-            hire.Id,
+            hire!.Id,
             p.ManagerEmail?.Trim().ToLowerInvariant(),
             p.ManagerName,
             p.ScopeId,
@@ -111,7 +100,7 @@ public sealed class ManpowerEventHandler(
         db.InboundEvents.Add(new InboundEvent
         {
             EventId = evt.EventId,
-            NewHireId = hire.Id,
+            NewHireId = hire!.Id,
             EventType = evt.EventType,
             ReceivedAt = now,
             ProcessedAt = time.GetUtcNow(),
@@ -120,6 +109,24 @@ public sealed class ManpowerEventHandler(
         await db.SaveChangesAsync(ct);
 
         return new ManpowerEventResult(Duplicate: false, hire.Id, plan.Id, plan.Status);
+    }
+
+    private void Apply(NewHire hire, ManpowerEmployeePayload p)
+    {
+        hire.ManpowerRequestId = p.ManpowerRequestId;
+        hire.FirstNameTh = p.FirstNameTh.Trim();
+        hire.LastNameTh = p.LastNameTh.Trim();
+        hire.FirstNameEn = p.FirstNameEn;
+        hire.LastNameEn = p.LastNameEn;
+        hire.NationalIdEncrypted = string.IsNullOrWhiteSpace(p.NationalId) ? null : encryptor.Encrypt(p.NationalId);
+        hire.Phone = p.Phone;
+        hire.PersonalEmail = p.PersonalEmail?.Trim().ToLowerInvariant();
+        hire.EmploymentType = p.EmploymentType;
+        hire.StartDate = p.StartDate;
+        hire.HiredDate = p.HiredDate;
+        hire.Department = p.Department;
+        hire.Position = p.Position;
+        hire.WorkLocation = p.WorkLocation;
     }
 
     private async Task<ManpowerEventResult> HandleStartDateChangedAsync(ManpowerInboundEvent evt, DateTimeOffset now, CancellationToken ct)
