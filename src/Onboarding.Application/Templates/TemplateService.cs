@@ -45,6 +45,7 @@ public sealed class TemplateService(IOnboardingDbContext db, ScopeAuthorizer aut
 {
     public async Task<List<OnboardingTemplate>> ListAsync(EmploymentType? employmentType = null, bool activeOnly = false, CancellationToken ct = default)
     {
+        await auth.RequireHrOrTemplateAdminAsync(ct);
         var query = db.OnboardingTemplates.AsNoTracking()
             .Include(t => t.Tasks.OrderBy(x => x.SortOrder))
             .ThenInclude(x => x.Rules)

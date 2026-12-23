@@ -19,11 +19,12 @@ public sealed class BenefitRuleService(IOnboardingDbContext db, ScopeAuthorizer 
 {
     public const string PendingConfirmationLabel = "รอ HR ยืนยัน";
 
-    public Task<List<BenefitRule>> ListAsync(EmploymentType? employmentType = null, CancellationToken ct = default)
+    public async Task<List<BenefitRule>> ListAsync(EmploymentType? employmentType = null, CancellationToken ct = default)
     {
+        await auth.RequireHrOrTemplateAdminAsync(ct);
         var query = db.BenefitRules.AsNoTracking();
         if (employmentType.HasValue) query = query.Where(b => b.EmploymentType == employmentType.Value);
-        return query.OrderBy(b => b.EligibleAfterDays).ThenBy(b => b.Name).ToListAsync(ct);
+        return await query.OrderBy(b => b.EligibleAfterDays).ThenBy(b => b.Name).ToListAsync(ct);
     }
 
     public async Task<BenefitRule> CreateAsync(BenefitRuleRequest req, CancellationToken ct = default)

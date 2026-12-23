@@ -18,8 +18,11 @@ public sealed record FirstDayInfoRequest(
 /// <summary>ข้อมูลวันแรก (เวลารายงานตัว จุดนัดพบ การแต่งกาย ผู้ติดต่อ) · เลือกตาม template + work_location + department</summary>
 public sealed class FirstDayInfoService(IOnboardingDbContext db, ScopeAuthorizer auth)
 {
-    public Task<List<FirstDayInfo>> ListAsync(CancellationToken ct = default)
-        => db.FirstDayInfos.AsNoTracking().OrderBy(f => f.Id).ToListAsync(ct);
+    public async Task<List<FirstDayInfo>> ListAsync(CancellationToken ct = default)
+    {
+        await auth.RequireHrOrTemplateAdminAsync(ct);
+        return await db.FirstDayInfos.AsNoTracking().OrderBy(f => f.Id).ToListAsync(ct);
+    }
 
     public async Task<FirstDayInfo> CreateAsync(FirstDayInfoRequest req, CancellationToken ct = default)
     {

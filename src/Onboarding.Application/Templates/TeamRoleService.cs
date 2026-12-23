@@ -12,8 +12,11 @@ public sealed record UserRoleRequest(string EmployeeEmail, string Role, string S
 /// <summary>จัดการทีม (IT/ADMIN/PAYROLL/SAFETY/TRAINING/HR), สมาชิกทีม และสิทธิ์ผู้ใช้ (user_roles)</summary>
 public sealed class TeamRoleService(IOnboardingDbContext db, ScopeAuthorizer auth)
 {
-    public Task<List<Team>> ListTeamsAsync(CancellationToken ct = default)
-        => db.Teams.AsNoTracking().Include(t => t.Members).OrderBy(t => t.Code).ToListAsync(ct);
+    public async Task<List<Team>> ListTeamsAsync(CancellationToken ct = default)
+    {
+        await auth.RequireHrOrTemplateAdminAsync(ct);
+        return await db.Teams.AsNoTracking().Include(t => t.Members).OrderBy(t => t.Code).ToListAsync(ct);
+    }
 
     public async Task<Team> CreateTeamAsync(TeamRequest req, CancellationToken ct = default)
     {
@@ -53,8 +56,11 @@ public sealed class TeamRoleService(IOnboardingDbContext db, ScopeAuthorizer aut
         await db.SaveChangesAsync(ct);
     }
 
-    public Task<List<UserRole>> ListUserRolesAsync(CancellationToken ct = default)
-        => db.UserRoles.AsNoTracking().OrderBy(r => r.EmployeeEmail).ThenBy(r => r.Role).ToListAsync(ct);
+    public async Task<List<UserRole>> ListUserRolesAsync(CancellationToken ct = default)
+    {
+        await auth.RequireTemplateAdminAsync(ct);
+        return await db.UserRoles.AsNoTracking().OrderBy(r => r.EmployeeEmail).ThenBy(r => r.Role).ToListAsync(ct);
+    }
 
     public async Task<UserRole> GrantRoleAsync(UserRoleRequest req, CancellationToken ct = default)
     {

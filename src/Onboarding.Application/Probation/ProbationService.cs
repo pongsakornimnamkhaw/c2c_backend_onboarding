@@ -65,6 +65,9 @@ public sealed class ProbationService(
         var previous = await db.ProbationEvaluations.AsNoTracking().Where(e => e.PlanId == planId).ToListAsync(ct);
         if (previous.Any(e => e.HrConfirmedBy is null))
             throw new ConflictException("มีผลประเมินที่รอ HR ยืนยันอยู่แล้ว");
+        // ผลผ่าน/ไม่ผ่านที่ยืนยันแล้วเป็นผลสุดท้าย (แผนอาจยังเปิดอยู่เพราะงานบังคับค้าง)
+        if (previous.Any(e => e.ManagerResult != ProbationResult.Extend))
+            throw new ConflictException("HR ยืนยันผลประเมินของแผนนี้แล้ว");
 
         var evaluation = new ProbationEvaluation
         {

@@ -57,4 +57,5 @@ session ของน้องใหม่เรียกได้เฉพาะ
 - `PlanGenerator` ไม่คัดลอกอีเมลส่วนตัวลง `plan_tasks.assignee_email` แล้ว (เดิมถูกบันทึกลง audit_logs)
 - `POST /api/integrations/manpower/events` รับ enum เป็นข้อความได้หลังตั้ง JSON converter (`employmentType: "permanent"`)
 - **ควรแก้:** ถ้า Manpower ไม่ส่ง `scopeId` แผนจะได้ `scope_id = work_location` (`office`/`site`) ซึ่งไม่ตรงกับขอบเขต HR (`HQ`, `SITE-A`) ทำให้ HR มองไม่เห็นแผน ต้องตกลงกติกาแปลงค่า
+- การอ่าน `/api/hr/teams|templates|benefits|first-day-info` ต้องเป็น HR หรือ TEMPLATE_ADMIN และ `/api/hr/roles` ต้องเป็น TEMPLATE_ADMIN (เดิมเรียกได้โดยไม่ล็อกอิน)
 - **ยังขาด:** ยังไม่ได้ต่อ Authentik (OIDC) · magic link ขอได้ถึง 7 วันหลังเริ่มงาน หลังจากนั้นน้องใหม่เข้าระบบไม่ได้จนกว่าจะต่อ SSO

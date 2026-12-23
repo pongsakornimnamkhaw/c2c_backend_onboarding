@@ -36,6 +36,13 @@ public sealed class ScopeAuthorizer(IOnboardingDbContext db, ICurrentUser curren
             throw new ForbiddenException("เฉพาะผู้ดูแลแม่แบบเท่านั้นที่ดำเนินการนี้ได้");
     }
 
+    /// <summary>ดูข้อมูลกลาง (ทีม แม่แบบ สวัสดิการ วันแรก): HR ขอบเขตใดก็ได้ หรือผู้ดูแลแม่แบบ</summary>
+    public async Task RequireHrOrTemplateAdminAsync(CancellationToken ct = default)
+    {
+        if (!await HasRoleAsync(Roles.Hr, null, ct) && !await HasRoleAsync(Roles.TemplateAdmin, null, ct))
+            throw new ForbiddenException();
+    }
+
     public async Task RequireHrScopeAsync(string? scopeId, CancellationToken ct = default)
     {
         if (!await HasRoleAsync(Roles.Hr, scopeId, ct))
