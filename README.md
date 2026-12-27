@@ -28,15 +28,27 @@ cd src\Onboarding.Api
 dotnet user-secrets init
 dotnet user-secrets set "Security:NationalIdKey" "<base64 ของ 32 ไบต์>"
 dotnet user-secrets set "ConnectionStrings:Onboarding" "Host=localhost;Port=5432;Database=onboarding;Username=onboarding;Password=<ตรงกับ .env>"
-dotnet run                                  # http://localhost:5253/health
+
+cd ..\..
+dotnet tool restore
+$env:Seed__DevData = "true"                 # ใส่ข้อมูลเดโม่ด้วย (ไม่ตั้ง = เฉพาะข้อมูลอ้างอิง)
+dotnet ef database update -p src\Onboarding.Infrastructure -s src\Onboarding.Api
+Remove-Item Env:Seed__DevData
+dotnet run --project src\Onboarding.Api      # http://localhost:5253/health
 ```
+
+**Seed** ทำงานตอน migrate และรันซ้ำได้
+
+- ข้อมูลอ้างอิง (`Seed/Reference`): ทีม 6 ฝ่าย และแม่แบบพนักงานประจำ เพิ่มเฉพาะที่ยังไม่มี ไม่ทับค่าที่ HR แก้
+- ข้อมูลเดโม่ (`Seed/Dev`): ต้องเปิด `Seed:DevData` เอง ใช้ได้เฉพาะ Development
+- Production ต้องใช้ `dotnet ef database update` หรือ migration bundle เพราะ SQL จาก `dotnet ef migrations script` ไม่รวม seed
 
 สร้างกุญแจ: `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
 กล่องอีเมลทดสอบ: http://localhost:8025
 
 ```powershell
 dotnet build Onboarding.sln
-dotnet test Onboarding.sln
+dotnet test Onboarding.sln                  # เทสต์ seed ใช้ Testcontainers ต้องเปิด Docker
 ```
 
 ## โครงสร้าง
@@ -85,6 +97,13 @@ c2c_backend_onboarding/
 └── Onboarding.sln
 ```
 
+## Worker
+
+| ค่า | ค่าเริ่มต้น | ทำอะไร |
+|---|---|---|
+| `Workers:OutboxEnabled` | `true` | ส่งรายการใน outbox |
+| `Workers:DailySchedulerEnabled` | `true` | 08:00 (Asia/Bangkok) เข้าคิวอีเมลเตือนประจำวัน · สตาร์ตหลัง 08:00 จะรันชดเชยทันที |
+
 ## กติกาที่ระบบบังคับไว้
 
 - **ชั้นในไม่รู้จักชั้นนอก** Domain ← Application ← Infrastructure / Api และ interface ทุกตัวที่ Infrastructure implement ต้องประกาศที่ Application (`LayeringTests` ตรวจให้)
@@ -96,6 +115,6 @@ c2c_backend_onboarding/
 
 ## ยังไม่ได้ทำ / ต้องตัดสินใจ
 
-- Migration แรก (`dotnet ef migrations add Initial`) ยังไม่ได้สร้าง · `AuditLogInterceptor` และ `OutboxClaim` ยังไม่ผ่านการทดสอบกับ PostgreSQL จริง (ต้องใช้ Docker)
-- Endpoint, Worker และ service ส่วนใหญ่ยังเป็น stub
+- `OutboxClaim` ยังไม่ผ่านการทดสอบกับ PostgreSQL จริง
+- ยังไม่ได้ต่อ Authentik (OIDC) สำหรับพนักงานภายใน · รายละเอียด API และข้อที่ต้องตกลงกันอยู่ใน [docs/DEVB_API.md](docs/DEVB_API.md)
 - PostgreSQL 16 หรือ 17 · object storage ของ Production (Azure Blob ยังรอยืนยัน) · บริการส่งอีเมล · สัญญา API กับ Manpower (คำถามข้อ 1–5 ในสเปกหัวข้อ 19)

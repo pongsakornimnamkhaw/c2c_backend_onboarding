@@ -382,6 +382,10 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("national_id_encrypted");
 
+                    b.Property<DateTimeOffset?>("PdpaAcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pdpa_accepted_at");
+
                     b.Property<string>("PersonalEmail")
                         .HasColumnType("text")
                         .HasColumnName("personal_email");
@@ -431,6 +435,14 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("buddy_email");
 
+                    b.Property<string>("BuddyName")
+                        .HasColumnType("text")
+                        .HasColumnName("buddy_name");
+
+                    b.Property<string>("BuddyPosition")
+                        .HasColumnType("text")
+                        .HasColumnName("buddy_position");
+
                     b.Property<DateTimeOffset?>("CheckedInAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("checked_in_at");
@@ -438,6 +450,10 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                     b.Property<string>("ManagerEmail")
                         .HasColumnType("text")
                         .HasColumnName("manager_email");
+
+                    b.Property<string>("ManagerName")
+                        .HasColumnType("text")
+                        .HasColumnName("manager_name");
 
                     b.Property<int>("NewHireId")
                         .HasColumnType("integer")
@@ -661,6 +677,11 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("source_template_task_id");
 
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("stage");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -856,6 +877,11 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("stage");
 
                     b.Property<string>("TaskCode")
                         .IsRequired()

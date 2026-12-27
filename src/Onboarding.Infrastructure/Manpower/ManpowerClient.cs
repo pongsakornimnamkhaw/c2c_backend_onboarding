@@ -27,6 +27,8 @@ public class ManpowerOptions
 /// <summary>Mode = Disabled: ไม่มีคำขอออกไปข้างนอก (สเปกข้อ 9.2, กรณีทดสอบ T08)</summary>
 public sealed class NullManpowerClient : IManpowerClient
 {
+    public bool IsEnabled => false;
+
     public Task<ManpowerSendResult> SendProbationResultAsync(ProbationResultMessage message, CancellationToken ct = default)
         => Task.FromResult(new ManpowerSendResult(ManpowerSendStatus.Disabled));
 }

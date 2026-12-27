@@ -23,6 +23,7 @@ public class NewHire
     public string? Department { get; set; }
     public string? Position { get; set; }
     public string? WorkLocation { get; set; }                 // office | site
+    public DateTimeOffset? PdpaAcceptedAt { get; set; }       // เวลาที่ยินยอม PDPA · null = ยังไม่ยินยอม (สเปกข้อ 15)
 
     public List<OnboardingPlan> Plans { get; set; } = [];
 }

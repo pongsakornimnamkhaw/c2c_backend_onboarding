@@ -46,5 +46,13 @@ public class ModelTests
         Assert.Contains("authentik_sub text", sql);
         Assert.Contains("WHERE company_email IS NOT NULL", sql);
         Assert.Contains("WHERE authentik_sub IS NOT NULL", sql);
+        Assert.Contains("stage text NOT NULL", sql);
+        Assert.Contains("manager_name text", sql);
+        Assert.Contains("buddy_name text", sql);
+        Assert.Contains("buddy_position text", sql);
     }
+
+    [Fact]
+    public void Stores_the_pdpa_consent_time_on_new_hires()
+        => Assert.Contains("pdpa_accepted_at timestamp with time zone,", CreateScript());
 }

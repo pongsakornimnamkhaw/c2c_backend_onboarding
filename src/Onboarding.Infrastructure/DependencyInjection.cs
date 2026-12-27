@@ -9,6 +9,8 @@ using Onboarding.Infrastructure.Email;
 using Onboarding.Infrastructure.Manpower;
 using Onboarding.Infrastructure.Persistence;
 using Onboarding.Infrastructure.Persistence.Interceptors;
+using Onboarding.Infrastructure.Persistence.Seed.Dev;
+using Onboarding.Infrastructure.Persistence.Seed.Reference;
 using Onboarding.Infrastructure.Security;
 using Onboarding.Infrastructure.Storage;
 
@@ -25,11 +27,23 @@ public static class DependencyInjection
 
         services.TryAddSingleton(TimeProvider.System);
 
+        // ---- ข้อมูลเดโม่: ต้องเปิดเอง และเปิดได้เฉพาะ Development ----
+        var seedDevData = config.GetValue<bool>("Seed:DevData");
+        if (seedDevData && !env.IsDevelopment())
+            throw new InvalidOperationException("Seed:DevData ใช้ได้เฉพาะ Development");
+
         // ---- ฐานข้อมูล + audit ----
         services.AddScoped<AuditLogInterceptor>();
         services.AddDbContext<OnboardingDbContext>((sp, o) => o
             .UseNpgsql(connectionString)
-            .AddInterceptors(sp.GetRequiredService<AuditLogInterceptor>()));
+            .AddInterceptors(sp.GetRequiredService<AuditLogInterceptor>())
+            // seed ทำงานตอน migrate (รวม dotnet ef database update)
+            .UseSeeding((db, _) => Seed(db, seedDevData))
+            .UseAsyncSeeding((db, _, _) =>
+            {
+                Seed(db, seedDevData);
+                return Task.CompletedTask;
+            }));
         services.AddScoped<IOnboardingDbContext>(sp => sp.GetRequiredService<OnboardingDbContext>());
 
         // ---- ความปลอดภัย / ไฟล์ / อีเมล ----
@@ -60,5 +74,11 @@ public static class DependencyInjection
         }
 
         return services;
+    }
+
+    private static void Seed(DbContext db, bool includeDevData)
+    {
+        ReferenceSeeder.Seed(db);
+        if (includeDevData) DevDataSeeder.Seed(db);
     }
 }

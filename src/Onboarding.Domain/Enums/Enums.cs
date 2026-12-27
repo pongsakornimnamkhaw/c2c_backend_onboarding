@@ -20,3 +20,6 @@ public enum ProbationSyncStatus { Disabled, Pending, Sent, Failed }
 
 /// <summary>ประเภทผู้รับผิดชอบงาน (ใช้ร่วมกับ assignee_team_id เมื่อเป็น Team)</summary>
 public enum AssigneeType { Team, Manager, NewHire, Buddy, System }
+
+/// <summary>ช่วง 1 ใน 5 ของแผน Onboarding (D-14, D-7, วันแรก, เดือนแรก, ทดลองงาน)</summary>
+public enum OnboardingStage { PreBoarding, PreStart, FirstDay, FirstMonth, Probation }

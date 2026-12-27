@@ -10,7 +10,10 @@ public class OnboardingPlan
     public PlanStatus Status { get; set; }
     public string? ScopeId { get; set; }                      // HQ, SITE-A ... ใช้กรองสิทธิ์ HR
     public string? ManagerEmail { get; set; }
+    public string? ManagerName { get; set; }
     public string? BuddyEmail { get; set; }
+    public string? BuddyName { get; set; }
+    public string? BuddyPosition { get; set; }
     public int? ProbationDays { get; set; }
     public DateOnly? ProbationDueDate { get; set; }
     public DateTimeOffset? CheckedInAt { get; set; }
