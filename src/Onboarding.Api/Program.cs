@@ -25,6 +25,7 @@ builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();   // ต้อง�
 builder.Services.Configure<AppOptions>(builder.Configuration.GetSection("App"));
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection("Auth"));
 builder.Services.AddSessionCookie();
+builder.Services.AddSsoLogin(builder.Configuration, builder.Environment);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
     .AllowAnyHeader()
