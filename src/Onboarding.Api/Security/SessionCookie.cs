@@ -6,7 +6,11 @@ using Onboarding.Application.Auth;
 
 namespace Onboarding.Api.Security;
 
-/// <summary>session ของน้องใหม่หลังกด magic link: cookie HttpOnly อายุ 7 วัน ถูกเพิกถอนทันทีเมื่อยกเลิกแผน</summary>
+/// <summary>
+/// cookie HttpOnly ใช้ร่วมกันสองแบบ
+/// - น้องใหม่หลังกด magic link: อายุ 7 วัน มี claim new_hire_id และถูกเพิกถอนทันทีเมื่อยกเลิกแผน
+/// - ผู้ใช้ SSO (ดู <see cref="SsoLogin"/>): ไม่มี new_hire_id สิทธิ์ตรวจจากฐานข้อมูลทุกคำขอ
+/// </summary>
 public static class SessionCookie
 {
     public static IServiceCollection AddSessionCookie(this IServiceCollection services)
@@ -21,6 +25,7 @@ public static class SessionCookie
             o.Events.OnValidatePrincipal = async context =>
             {
                 var claim = context.Principal?.FindFirstValue(HttpCurrentUser.NewHireClaim);
+                if (claim is null) return;   // เข้าด้วย SSO
                 var links = context.HttpContext.RequestServices.GetRequiredService<MagicLinkService>();
                 if (!int.TryParse(claim, CultureInfo.InvariantCulture, out var id)
                     || !await links.IsSessionActiveAsync(id, context.HttpContext.RequestAborted))

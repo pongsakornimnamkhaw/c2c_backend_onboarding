@@ -13,6 +13,7 @@ Backend ของระบบ C2C Onboarding (.NET 10, ASP.NET Core, EF Core, Po
 | Validation / Log | FluentValidation, Serilog | 12.2.0 / 10.0.0 |
 | ไฟล์ | Azure.Storage.Blobs (Dev ใช้ Azurite) | 12.30.2 |
 | อีเมล | MailKit (Dev ใช้ Mailpit) | 5.1.1 |
+| SSO | Microsoft.AspNetCore.Authentication.OpenIdConnect กับ Authentik | 10.0.16 / 2026.11.1 |
 | ทดสอบ | xUnit, Testcontainers PostgreSQL, `FakeTimeProvider` | 2.9.3 / 4.17.0 / 10.11.1 |
 
 เวอร์ชันของ NuGet ทั้งหมดอยู่ที่ `Directory.Packages.props` ที่เดียว (Central Package Management) เกณฑ์ license: MIT / Apache-2.0 / BSD
@@ -94,8 +95,47 @@ c2c_backend_onboarding/
 │   └── contracts/                       JSON schema ของ payload ทั้งสองทิศทาง (Manpower ↔ Onboarding)
 ├── global.json · Directory.Build.props · Directory.Packages.props · .editorconfig
 ├── docker-compose.yml · .env.example · Dockerfile
+├── docker-compose.sso.yml · docker/authentik/   Authentik ในเครื่องสำหรับทดสอบ SSO
 └── Onboarding.sln
 ```
+
+## SSO (Authentik)
+
+พนักงานภายในเข้าด้วยบัญชีบริษัท (OIDC authorization code + PKCE) แล้วได้ cookie `onboarding_session` อายุ 8 ชั่วโมง (`Auth:Sso:SessionHours`) สิทธิ์มาจากฐานข้อมูลของเรา โดยจับคู่ด้วยอีเมล (`SsoAccountLinker`) อีเมลที่ไม่ใช่ HR ทีม หัวหน้า Buddy หรือพนักงานใหม่ จะเข้าไม่ได้
+
+ไม่ตั้ง `Auth:Sso:Authority` = ปิด SSO และใช้ DevAuth ได้เหมือนเดิม
+
+### ทดสอบในเครื่อง
+
+1. ใส่ค่าหัวข้อ SSO ใน `.env` ตาม `.env.example` แล้วรัน `docker compose -f docker-compose.sso.yml up -d` ครั้งแรกรอราว 2 นาที
+   ไฟล์ `docker/authentik/onboarding.yaml` สร้าง client และผู้ใช้ `hr.demo`, `it.demo`, `somchai`, `palm`, `outsider` ให้เอง รหัสผ่านคือ `SSO_DEMO_PASSWORD`
+2. ให้ API รู้จัก client (API ไม่ได้อ่าน `.env` เอง)
+
+   ```powershell
+   cd src\Onboarding.Api
+   dotnet user-secrets set "Auth:Sso:Authority" "http://localhost:9000/application/o/onboarding/"
+   dotnet user-secrets set "Auth:Sso:ClientId" "c2c-onboarding"
+   dotnet user-secrets set "Auth:Sso:ClientSecret" "<Auth__Sso__ClientSecret ใน .env>"
+   ```
+3. รัน frontend ด้วย `NEXT_PUBLIC_DATA_SOURCE=api` และ `NEXT_PUBLIC_AUTH=sso`
+
+`palm` เข้าได้หลัง IT จบงาน "เปิดอีเมลบริษัทและบัญชี SSO" ด้วยอีเมล `palm@example.com` ส่วน `outsider` ต้องเข้าไม่ได้เสมอ
+
+ถ้าเว็บไม่ได้อยู่ที่ `http://localhost:3000` ให้ตั้ง `App:FrontendBaseUrl` และ `Cors:AllowedOrigins:0` ให้ตรง (Authentik ในเครื่องอนุญาตพอร์ต 3000 และ 3100)
+
+### ขอ client จากผู้ดูแล Authentik ของบริษัท
+
+| ค่า | ต้องการ |
+|---|---|
+| Client type / grant | Confidential / Authorization Code |
+| Redirect URI | `https://<โดเมนเว็บ>/api/auth/callback` |
+| Post-logout redirect URI | `https://<โดเมนเว็บ>/api/auth/signed-out` |
+| Scope | `openid`, `profile`, `email` |
+| Invalidation flow | flow ที่จบ session ของ Authentik ด้วย ถ้าต้องการให้ออกจากระบบแล้วต้องใส่รหัสใหม่ |
+
+- โดเมนเป็นของ **frontend** เพราะเบราว์เซอร์เรียก API ผ่าน rewrites ของเว็บ
+- ระบบเชื่ออีเมลที่ Authentik ส่งมา จึงต้องไม่ให้ผู้ใช้แก้อีเมลของตัวเองใน Authentik
+- เก็บ client secret ใน secret store หรือ environment variable `Auth__Sso__ClientSecret` ห้าม commit
 
 ## Worker
 
@@ -116,5 +156,5 @@ c2c_backend_onboarding/
 ## ยังไม่ได้ทำ / ต้องตัดสินใจ
 
 - `OutboxClaim` ยังไม่ผ่านการทดสอบกับ PostgreSQL จริง
-- ยังไม่ได้ต่อ Authentik (OIDC) สำหรับพนักงานภายใน · รายละเอียด API และข้อที่ต้องตกลงกันอยู่ใน [docs/DEVB_API.md](docs/DEVB_API.md)
+- Authentik ของบริษัท: ต้องขอ client ตามหัวข้อ [SSO](#sso-authentik) (ในเครื่องทดสอบกับ Authentik ของเราเองแล้ว) · รายละเอียด API และข้อที่ต้องตกลงกันอยู่ใน [docs/DEVB_API.md](docs/DEVB_API.md)
 - PostgreSQL 16 หรือ 17 · object storage ของ Production (Azure Blob ยังรอยืนยัน) · บริการส่งอีเมล · สัญญา API กับ Manpower (คำถามข้อ 1–5 ในสเปกหัวข้อ 19)
