@@ -10,6 +10,7 @@ using Onboarding.Application.Outbox;
 using Onboarding.Application.Plans;
 using Onboarding.Application.Probation;
 using Onboarding.Application.Security;
+using Onboarding.Application.Support;
 using Onboarding.Application.Tasks;
 using Onboarding.Application.Templates;
 
@@ -40,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<ProbationService>();
         services.AddScoped<ScopeAuthorizer>();
         services.AddScoped<SsoAccountLinker>();
+        services.AddScoped<SupportRequestService>();
         services.AddScoped<TaskAccess>();
         services.AddScoped<TaskQueries>();
         services.AddScoped<TeamRoleService>();

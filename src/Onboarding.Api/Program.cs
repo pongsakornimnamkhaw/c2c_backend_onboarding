@@ -74,6 +74,7 @@ app.MapMeEndpoints();
 app.MapOutboxEndpoints();
 app.MapPlansEndpoints();
 app.MapProbationEndpoints();
+app.MapSupportRequestsEndpoints();
 app.MapTasksEndpoints();
 app.MapTeamsEndpoints();
 app.MapTemplatesEndpoints();
