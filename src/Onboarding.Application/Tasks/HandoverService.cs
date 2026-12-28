@@ -68,6 +68,39 @@ public sealed class HandoverService(
         return task;
     }
 
+    /// <summary>ผู้รับผิดชอบแจ้งว่างานติด — ระบุฝ่ายที่รอด้วยรหัสฝ่ายหรือ id ก็ได้ (ไม่บังคับ)</summary>
+    public async Task<PlanTask> BlockAsync(
+        int taskId, string? reason, int? waitingOnTeamId, string? waitingOnTeamCode, CancellationToken ct = default)
+    {
+        var task = await LoadForAssigneeAsync(taskId, ct);
+        if (string.IsNullOrWhiteSpace(reason)) throw Invalid.Field("reason", "กรุณาระบุว่างานติดเพราะอะไร");
+
+        Team? waitingOn = null;
+        var code = waitingOnTeamCode?.Trim().ToUpperInvariant();
+        if (waitingOnTeamId is not null || !string.IsNullOrEmpty(code))
+        {
+            waitingOn = await db.Teams.FirstOrDefaultAsync(t => waitingOnTeamId != null ? t.Id == waitingOnTeamId : t.Code == code, ct)
+                ?? throw Invalid.Field(waitingOnTeamId is not null ? "waitingOnTeamId" : "waitingOnTeamCode", "ไม่พบฝ่ายที่ระบุ");
+        }
+
+        task.Block(reason, waitingOn, time.GetUtcNow());
+        Record("task_blocked", task, task.BlockedReason);
+        await db.SaveChangesAsync(ct);
+        return task;
+    }
+
+    /// <summary>ปลดสถานะติด — งานที่ไม่ได้ติดอยู่คืนค่าเดิม ไม่เพิ่มประวัติ</summary>
+    public async Task<PlanTask> UnblockAsync(int taskId, CancellationToken ct = default)
+    {
+        var task = await LoadForAssigneeAsync(taskId, ct);
+        if (task.BlockedAt is null) return task;
+
+        task.Unblock();
+        Record("task_unblocked", task);
+        await db.SaveChangesAsync(ct);
+        return task;
+    }
+
     public async Task<PlanTask> ReadyForPickupAsync(int taskId, DateTimeOffset? appointmentAt, string? pickupLocation, CancellationToken ct = default)
     {
         var task = await LoadForAssigneeAsync(taskId, ct);

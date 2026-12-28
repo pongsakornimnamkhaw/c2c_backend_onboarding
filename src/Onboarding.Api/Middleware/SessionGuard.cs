@@ -11,7 +11,7 @@ namespace Onboarding.Api.Middleware;
 /// </summary>
 public sealed partial class SessionGuard(RequestDelegate next, IConfiguration configuration)
 {
-    [GeneratedRegex(@"^/(health|api/auth/.*|api/me/.*|api/tasks/\d+/(start|complete)|api/documents/\d+/download-url)$",
+    [GeneratedRegex(@"^/(health|api/auth/.*|api/me/.*|api/tasks/\d+/(start|complete|block|unblock)|api/documents/\d+/download-url)$",
         RegexOptions.IgnoreCase)]
     private static partial Regex NewHirePaths();
 

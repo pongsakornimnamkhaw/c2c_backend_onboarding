@@ -74,7 +74,7 @@ public class EndToEndTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         var hr = app.As(ApiFactory.Hr);
         var uploadTasks = await app.QueryAsync(db => db.PlanTasks
             .Where(t => t.Plan.NewHire.ManpowerEmployeeId == Id && t.RequiresUpload).Select(t => t.Id).ToListAsync());
-        Assert.Equal(7, uploadTasks.Count);
+        Assert.Equal(8, uploadTasks.Count);
         foreach (var taskId in uploadTasks)
         {
             var file = new ByteArrayContent("%PDF-1.7 e2e"u8.ToArray());
@@ -92,6 +92,8 @@ public class EndToEndTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         await DoAsync(app, it, "ACCOUNT_SSO", new { companyEmail = CompanyEmail });
         await DoAsync(app, app.As("payroll.demo@example.com"), "PAYROLL_REGISTER");
         await DoAsync(app, hr, "DAY1_READINESS");
+        await DoAsync(app, app.As(Manager), "SYSTEM_ACCESS_REQUEST");
+        await DoAsync(app, app.As(Manager), "DESK_SETUP");
         foreach (var (code, team) in new[] { ("IT_NOTEBOOK", it), ("EMPLOYEE_BADGE", app.As("admin.demo@example.com")) })
         {
             var id = await TaskAsync(app, code);
@@ -107,6 +109,8 @@ public class EndToEndTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         await OkAsync(me.PostAsync($"/api/me/tasks/{await TaskAsync(app, "IT_NOTEBOOK")}/receive", null));
         await OkAsync(me.PostAsync($"/api/me/tasks/{await TaskAsync(app, "EMPLOYEE_BADGE")}/receive", null));
         await DoAsync(app, me, "DAY1_CHECK_IN");
+        await DoAsync(app, app.As("training.demo@example.com"), "ORIENTATION");
+        await DoAsync(app, app.As("admin.demo@example.com"), "FACE_SCAN");
 
         // ---- ช่วง 4: เดือนแรก (หลังวันที่ 7 ต้องเข้าด้วยอีเมลบริษัท) ----
         At(app, 3, 1);
@@ -117,7 +121,7 @@ public class EndToEndTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         At(app, 5, 23);
         await RunSchedulerAsync(app);
         var planId = await app.PlanIdAsync(Id);
-        var criteria = new[] { "งาน", "ทีม", "วินัย", "เรียนรู้" }.Select(name => new { name });
+        var criteria = new[] { "งาน", "ทีม", "วินัย", "เรียนรู้" }.Select(name => new { name, score = 4 });
         var evaluation = (await app.As(Manager).PostAsJsonAsync($"/api/plans/{planId}/probation", new { criteria, result = "pass" })
             .ReadJsonAsync()).GetProperty("id").GetInt32();
         var confirmed = await hr.PostAsync($"/api/plans/{planId}/probation/{evaluation}/confirm", null).ReadJsonAsync();

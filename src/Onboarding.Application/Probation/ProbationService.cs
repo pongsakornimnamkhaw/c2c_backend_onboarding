@@ -57,6 +57,8 @@ public sealed class ProbationService(
 
         if (criteria is null || criteria.Count != CriteriaCount || criteria.Any(c => string.IsNullOrWhiteSpace(c.Name)))
             throw Invalid.Field("criteria", $"ต้องประเมินให้ครบ {CriteriaCount} หัวข้อ");
+        if (criteria.Any(c => c.Score is null))
+            throw Invalid.Field("criteria", $"รอบตัดสินผลต้องให้คะแนนครบ {CriteriaCount} หัวข้อ");
         if (result == ProbationResult.Extend && extendDays is not > 0)
             throw Invalid.Field("extendDays", "การขยายเวลาต้องระบุจำนวนวันมากกว่า 0");
         if (plan.Status != PlanStatus.Active || plan.ProbationDueDate is null)

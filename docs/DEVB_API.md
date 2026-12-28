@@ -16,7 +16,7 @@
 | พนักงานภายใน | เปิด `/api/auth/login` ในเบราว์เซอร์ → Authentik → `/api/auth/callback` ได้ cookie `onboarding_session` 8 ชั่วโมง · ออกด้วย `/api/auth/sso-logout` · เข้าไม่สำเร็จกลับไปที่ `/?sso=failed` หรือ `/?sso=no-access` |
 | พนักงานภายใน (Development) | header `X-Dev-User` เมื่อเปิด `DevAuth:Enabled` |
 
-session ของน้องใหม่เรียกได้เฉพาะ `/api/auth/*`, `/api/me/*`, `/api/tasks/{id}/start|complete` (งานของตัวเอง) และ `/api/documents/{id}/download-url`
+session ของน้องใหม่เรียกได้เฉพาะ `/api/auth/*`, `/api/me/*`, `/api/tasks/{id}/start|complete|block|unblock` (งานของตัวเอง) และ `/api/documents/{id}/download-url`
 
 `history[].by` และ audit ของน้องใหม่ที่เข้าด้วย magic link เป็น `new_hire:{id}` ไม่ใช่อีเมลส่วนตัว
 
@@ -35,17 +35,30 @@ session ของน้องใหม่เรียกได้เฉพาะ
 | `GET /api/tasks?scope=mine\|team&status=&dueBefore=` | ผู้รับงาน | |
 | `POST /api/tasks/{id}/start` · `complete` · `skip` | ผู้รับงาน | `complete`: `{ companyEmail? }` (ฝ่าย IT) · `skip`: `{ reason? }` |
 | `POST /api/tasks/{id}/ready-for-pickup` | ทีมที่รับงาน | `{ appointmentAt, pickupLocation }` |
+| `POST /api/tasks/{id}/block` | ผู้รับผิดชอบงาน | `{ reason, waitingOnTeamId? หรือ waitingOnTeamCode? }` → `{ id, status, blocked }` |
+| `POST /api/tasks/{id}/unblock` | ผู้รับผิดชอบงาน | |
 | `GET /api/documents/{id}/download-url` | เจ้าของ, HR ในขอบเขต | ลิงก์อายุ 5 นาที |
 | `POST /api/documents/{id}/review` | HR ในขอบเขต | `{ decision: "approved"\|"rejected", reason? }` |
-| `POST /api/plans/{id}/probation` | หัวหน้าของแผน | `{ criteria: [4 × { name, score?, comment? }], result, extendDays?, comment? }` |
+| `POST /api/plans/{id}/probation` | หัวหน้าของแผน | `{ criteria: [4 × { name, score, comment? }], result, extendDays?, comment? }` · ต้องมีคะแนนครบ ไม่ครบได้ `400` |
 | `POST /api/plans/{id}/probation/{evalId}/confirm` | HR ในขอบเขต | |
+| `POST /api/plans/{id}/progress-reviews` | หัวหน้าของแผน | `{ checkpoint: "day45"\|"day90", criteria: [4 × { name, score 1–5, evidence }], focus?: [{ criterion, action, helper? }] }` |
+| `POST /api/me/progress-reviews` | พนักงานเจ้าของแผน | `{ checkpoint: "day45"\|"day90"\|"final", criteria: [4 × { name, score 1–5, evidence? }] }` |
+| `GET /api/me/progress-reviews` | พนักงานเจ้าของแผน | เฉพาะผลประเมินตัวเอง |
+| `GET /api/plans/{id}/progress` | หัวหน้าของแผน, HR ในขอบเขต | `[{ checkpoint, reviewer: "manager"\|"self", criteria, focus, submittedBy, submittedAt }]` |
 | `GET /api/hr/dashboard` · `new-hires` · `new-hires/{id}` | HR (กรองตามขอบเขต) | `readiness`: `ready` · `preparing` · `needs_attention` |
 
 `GET /api/hr/new-hires` ให้ `tasks[] { title, teamCode, teamName, dueDate, done }` ต่อคน ใช้แทน `src/mocks/hr.ts` ได้
 
+ทุก API ที่คืนงาน (`/api/tasks`, `/api/me/plan`, `/api/plans/{id}`, `/api/hr/new-hires`) มีเพิ่ม `blocked: { reason, waitingOnTeamName, at } | null` และ `contact: { name, note } | null`
+
+- ส่งผลประเมินรอบเดิมซ้ำไม่ได้ (`409`)
+- หัวหน้าเห็นผลประเมินตัวเองของพนักงานเฉพาะรอบที่ส่งของตัวเองแล้ว
+- รายการ `final` ของหัวหน้าใน `progress` มาจากผลประเมินทดลองงาน (`evidence` = `comment`)
+- งานติดที่ยังไม่จบทำให้พนักงานคนนั้นเป็น `needs_attention`
+
 ## อีเมลอัตโนมัติ (`DailyScheduler` 08:00 Asia/Bangkok)
 
-น้องใหม่ D-14/7/3/1 · งานขวางวันแรกที่ยังไม่พร้อม D-7/3/1 · สรุปงานรายวันต่อผู้รับ · เตือนประเมินทดลองงาน
+น้องใหม่ D-14/7/3/1 · งานขวางวันแรกที่ยังไม่พร้อม D-7/3/1 · สรุปงานรายวันต่อผู้รับ · เตือนประเมินทดลองงาน · งานติดหรือเกินกำหนดถึง HR และหัวหน้า (วันละ 1 ฉบับต่อคน) · ก่อนรอบประเมิน 7 วัน (หัวหน้า: รอบ 45/90 · พนักงาน: ประเมินตัวเองทุกรอบ)
 ทุกรายการมี `dedupe_key` จึงรีสตาร์ตหรือรันหลาย instance ได้โดยไม่ส่งซ้ำ
 
 ## สิ่งที่เกี่ยวกับงาน Dev A

@@ -30,7 +30,9 @@ public sealed record MyTaskDto(
     string? DocumentType,
     HandoverDto? Handover,
     IReadOnlyList<MyDocumentDto> Documents,
-    IReadOnlyList<HistoryEntry> History);
+    IReadOnlyList<HistoryEntry> History,
+    BlockedDto? Blocked,
+    ContactDto? Contact);
 
 public sealed record MyPlanDto(
     int PlanId,
@@ -55,6 +57,7 @@ public sealed class MyPortalQueries(IOnboardingDbContext db, NewHireIdentity ide
         var plan = await db.OnboardingPlans.AsNoTracking()
             .Include(p => p.NewHire)
             .Include(p => p.Tasks).ThenInclude(t => t.AssigneeTeam)
+            .Include(p => p.Tasks).ThenInclude(t => t.BlockedWaitingTeam)
             .Include(p => p.Tasks).ThenInclude(t => t.Handover)
             .Include(p => p.Tasks).ThenInclude(t => t.Documents)
             .Where(p => p.NewHireId == hireId && p.Status != PlanStatus.Cancelled)
@@ -88,7 +91,7 @@ public sealed class MyPortalQueries(IOnboardingDbContext db, NewHireIdentity ide
                 t.AssigneeType, t.AssigneeTeam?.Code, t.AssigneeTeam?.Name, t.IsMandatory, t.DueDate, t.Status,
                 t.RequiresUpload, t.DocumentType, TaskQueries.ToHandover(t.Handover),
                 [.. t.Documents.OrderBy(d => d.Id).Select(d => new MyDocumentDto(d.Id, d.FileName, d.Status, d.RejectReason))],
-                [.. history[t.Id]]))]);
+                [.. history[t.Id]], TaskQueries.BlockedOf(t), TaskQueries.ContactOf(t, plan)))]);
     }
 
     /// <summary>แสดงเฉพาะสวัสดิการที่มีกฎรองรับ ไม่คาดเดาวันที่ (สเปกข้อ 6)</summary>

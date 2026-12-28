@@ -8,6 +8,7 @@ namespace Onboarding.Api.Endpoints;
 public sealed record CompleteTaskRequest(string? CompanyEmail);
 public sealed record SkipTaskRequest(string? Reason);
 public sealed record ReadyForPickupRequest(DateTimeOffset? AppointmentAt, string? PickupLocation);
+public sealed record BlockTaskRequest(string? Reason, int? WaitingOnTeamId, string? WaitingOnTeamCode);
 
 public static class TasksEndpoints
 {
@@ -30,8 +31,21 @@ public static class TasksEndpoints
         group.MapPost("/{id:int}/ready-for-pickup", async (int id, ReadyForPickupRequest req, HandoverService handovers, CancellationToken ct) =>
             Result(await handovers.ReadyForPickupAsync(id, req.AppointmentAt, req.PickupLocation, ct)));
 
+        group.MapPost("/{id:int}/block", async (int id, BlockTaskRequest req, HandoverService handovers, CancellationToken ct) =>
+            BlockResult(await handovers.BlockAsync(id, req.Reason, req.WaitingOnTeamId, req.WaitingOnTeamCode, ct)));
+
+        group.MapPost("/{id:int}/unblock", async (int id, HandoverService handovers, CancellationToken ct) =>
+            BlockResult(await handovers.UnblockAsync(id, ct)));
+
         return app;
     }
+
+    private static IResult BlockResult(PlanTask task) => Results.Ok(new
+    {
+        task.Id,
+        task.Status,
+        Blocked = TaskSignals.Blocked(task.BlockedReason, task.BlockedWaitingTeam?.Name, task.BlockedAt),
+    });
 
     private static IResult Result(PlanTask task) => Results.Ok(new { task.Id, task.Status });
 
