@@ -27,6 +27,9 @@ public interface IOnboardingDbContext
     DbSet<MagicLinkToken> MagicLinkTokens { get; }
     DbSet<OutboxMessage> OutboxMessages { get; }
     DbSet<AuditLog> AuditLogs { get; }
+    DbSet<FaqEntry> FaqEntries { get; }
+    DbSet<SupportRequest> SupportRequests { get; }
+    DbSet<PulseResponse> PulseResponses { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
