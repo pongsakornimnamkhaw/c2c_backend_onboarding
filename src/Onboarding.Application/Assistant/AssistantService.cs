@@ -21,7 +21,10 @@ public sealed record AskAssistantResponse(
 /// แชตบอตช่วยเหลือพนักงานแบบจับคำสำคัญ + ดึงข้อมูลจริงจากระบบ (A3)
 /// กติกา: ตอบเฉพาะข้อมูลจริงของพนักงานหรือ FAQ ที่ HR เผยแพร่แล้วเท่านั้น — ไม่รู้ต้องบอกตรง ๆ ห้ามเดา
 /// </summary>
-public sealed class AssistantService(IOnboardingDbContext db, NewHireIdentity identity)
+public sealed class AssistantService(
+    IOnboardingDbContext db,
+    NewHireIdentity identity,
+    IAssistantAiMatcher? aiMatcher = null)
 {
     private static readonly string[] BenefitKeywords = ["สวัสดิการ", "ประกัน", "กองทุน", "สิทธิประโยชน์", "benefit", "วันหยุด", "วันลา"];
     private static readonly string[] FirstDayKeywords = ["วันแรก", "แต่งกาย", "ชุดทำงาน", "กี่โมง", "สถานที่รายงานตัว", "รายงานตัว", "dress"];
@@ -132,7 +135,7 @@ public sealed class AssistantService(IOnboardingDbContext db, NewHireIdentity id
             }
         }
 
-        // 4) คำตอบจากคลัง FAQ ที่ HR เผยแพร่แล้ว
+        // 4) คำตอบจากคลัง FAQ ที่ HR เผยแพร่แล้ว (จับคำสำคัญ A3 ก่อน; ถ้าไม่เจอค่อยให้ AI ช่วยเลือก A6)
         if (bestFaq is not null)
         {
             return new AskAssistantResponse(
@@ -141,6 +144,22 @@ public sealed class AssistantService(IOnboardingDbContext db, NewHireIdentity id
                 "faq",
                 bestFaq.TeamId,
                 bestFaq.IsSampleData);
+        }
+
+        if (aiMatcher is not null && faqs.Count > 0)
+        {
+            var candidates = faqs.Select(f => new FaqCandidate(f.Id, f.Question, f.Keywords)).ToList();
+            var aiPickedId = await aiMatcher.PickFaqIdAsync(question.Trim(), candidates, ct);
+            var aiFaq = aiPickedId is { } id ? faqs.FirstOrDefault(f => f.Id == id) : null;
+            if (aiFaq is not null)
+            {
+                return new AskAssistantResponse(
+                    "answer",
+                    aiFaq.Answer,
+                    "faq_ai",
+                    aiFaq.TeamId,
+                    aiFaq.IsSampleData);
+            }
         }
 
         // 5) ไม่พบคำตอบที่ยืนยันแล้ว -> ตอบว่าไม่รู้ ห้ามเดา
