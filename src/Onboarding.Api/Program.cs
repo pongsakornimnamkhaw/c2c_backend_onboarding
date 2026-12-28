@@ -69,6 +69,7 @@ app.MapAuditEndpoints();
 app.MapAuthEndpoints();
 app.MapDashboardEndpoints();
 app.MapDocumentsEndpoints();
+app.MapFaqEndpoints();
 app.MapManpowerEventsEndpoints();
 app.MapMeEndpoints();
 app.MapOutboxEndpoints();
