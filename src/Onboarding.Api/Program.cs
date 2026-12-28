@@ -65,6 +65,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 // Map Endpoints เรียงตามตัวอักษร A–Z เพื่อลด Merge Conflict ระหว่าง Dev A / Dev B (ตาม AGENTS.md)
+app.MapAssistantEndpoints();
 app.MapAuditEndpoints();
 app.MapAuthEndpoints();
 app.MapDashboardEndpoints();

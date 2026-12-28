@@ -21,6 +21,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         // เรียงตามตัวอักษร A–Z เพื่อลด Merge Conflict ระหว่าง Dev A / Dev B (ตาม AGENTS.md)
+        services.AddScoped<AssistantService>();
         services.AddScoped<AuditTrail>();
         services.AddScoped<BenefitRuleService>();
         services.AddScoped<DashboardQueries>();
