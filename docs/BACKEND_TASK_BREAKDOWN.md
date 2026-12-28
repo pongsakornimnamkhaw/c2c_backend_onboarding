@@ -90,6 +90,8 @@
 
 ## Phase 2 — AI Extension (Text-Only, Zero OCR — ทำหลัง Phase 1 นิ่งแล้ว)
 
+> งานรอบหลังประชุมศุภาลัย (28 ธ.ค. 2026) อยู่ใน [TEAM_PLAN.md](TEAM_PLAN.md) และใช้แทน AI-1 ในรอบนี้: เริ่มจาก FAQ ที่ HR อนุมัติ ยังไม่ทำ Vector Store
+
 | งานย่อย | ผู้รับผิดชอบ | รายละเอียดหลัก |
 | :--- | :---: | :--- |
 | **AI-1: Vector Store + Onboarding Buddy (RAG)** | `Dev A` | เปลี่ยน Postgres เป็น `pgvector/pgvector:pg16`, เพิ่มตาราง `knowledge_documents` / `knowledge_chunks`, ต่อ `Microsoft.Extensions.AI` (Ollama Dev / Azure OpenAI Prod) + Tool Calling ดึง `benefit_rules` / `first_day_info` (ไม่มีกฎตอบ *"รอ HR ยืนยัน"*) |
