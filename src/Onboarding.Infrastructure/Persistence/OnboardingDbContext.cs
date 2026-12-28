@@ -23,6 +23,7 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<Handover> Handovers => Set<Handover>();
     public DbSet<ProbationEvaluation> ProbationEvaluations => Set<ProbationEvaluation>();
+    public DbSet<ProgressReview> ProgressReviews => Set<ProgressReview>();
     public DbSet<MagicLinkToken> MagicLinkTokens => Set<MagicLinkToken>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -84,6 +85,8 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
                 .OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.AssigneeTeam).WithMany().HasForeignKey(x => x.AssigneeTeamId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.BlockedWaitingTeam).WithMany().HasForeignKey(x => x.BlockedWaitingTeamId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Document>(e =>
@@ -106,6 +109,15 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
             e.HasIndex(x => new { x.PlanId, x.Round }).IsUnique();
             e.Property(x => x.Criteria).HasColumnType("jsonb");
             e.HasOne(x => x.Plan).WithMany(p => p.Evaluations).HasForeignKey(x => x.PlanId);
+        });
+
+        b.Entity<ProgressReview>(e =>
+        {
+            e.ToTable("progress_reviews");
+            e.HasIndex(x => new { x.PlanId, x.Checkpoint, x.Reviewer }).IsUnique();
+            e.Property(x => x.Criteria).HasColumnType("jsonb");
+            e.Property(x => x.Focus).HasColumnType("jsonb");
+            e.HasOne(x => x.Plan).WithMany(p => p.Reviews).HasForeignKey(x => x.PlanId);
         });
 
         b.Entity<InboundEvent>(e =>
