@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Onboarding.Application.Abstractions;
+using Onboarding.Application.Assistant;
 using Onboarding.Application.Auditing;
 using Onboarding.Application.Auth;
 using Onboarding.Application.Dashboard;
@@ -22,10 +23,12 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         // เรียงตามตัวอักษร A–Z เพื่อลด Merge Conflict ระหว่าง Dev A / Dev B (ตาม AGENTS.md)
+        services.AddScoped<AssistantService>();
         services.AddScoped<AuditTrail>();
         services.AddScoped<BenefitRuleService>();
         services.AddScoped<DashboardQueries>();
         services.AddScoped<DocumentReviewService>();
+        services.AddScoped<FaqService>();
         services.AddScoped<FirstDayInfoService>();
         services.AddScoped<HandoverService>();
         services.AddScoped(sp => new Lazy<INationalIdEncryptor>(sp.GetRequiredService<INationalIdEncryptor>));
