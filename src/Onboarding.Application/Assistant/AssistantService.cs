@@ -1,0 +1,277 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Onboarding.Application.Abstractions;
+using Onboarding.Application.Auth;
+using Onboarding.Application.Common;
+using Onboarding.Domain.Entities;
+using Onboarding.Domain.Enums;
+
+namespace Onboarding.Application.Assistant;
+
+public sealed record AskAssistantRequest(string Question);
+
+public sealed record AskAssistantResponse(
+    string Kind,
+    string Text,
+    string Source,
+    int? SuggestedTeamId,
+    bool IsSampleData = false);
+
+/// <summary>
+/// แชตบอตช่วยเหลือพนักงานแบบจับคำสำคัญ + ดึงข้อมูลจริงจากระบบ (A3)
+/// กติกา: ตอบเฉพาะข้อมูลจริงของพนักงานหรือ FAQ ที่ HR เผยแพร่แล้วเท่านั้น — ไม่รู้ต้องบอกตรง ๆ ห้ามเดา
+/// </summary>
+public sealed class AssistantService(
+    IOnboardingDbContext db,
+    NewHireIdentity identity,
+    IAssistantAiMatcher? aiMatcher = null)
+{
+    private static readonly string[] BenefitKeywords = ["สวัสดิการ", "ประกัน", "กองทุน", "สิทธิประโยชน์", "benefit", "วันหยุด", "วันลา"];
+    private static readonly string[] FirstDayKeywords = ["วันแรก", "แต่งกาย", "ชุดทำงาน", "กี่โมง", "สถานที่รายงานตัว", "รายงานตัว", "dress"];
+    private static readonly string[] TaskKeywords = ["อีเมล", "email", "บัญชี", "โน้ตบุ๊ก", "โน๊ตบุ๊ค", "คอม", "อุปกรณ์", "laptop", "งานค้าง", "สถานะงาน", "บัตรพนักงาน", "face scan", "จอดรถ"];
+
+    public async Task<AskAssistantResponse> AskAsync(string? question, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(question))
+            throw Invalid.Field("question", "กรุณาพิมพ์คำถามที่ต้องการสอบถาม");
+
+        var hireId = await identity.RequireAsync(ct);
+        var normalized = question.Trim().ToLowerInvariant();
+
+        var plan = await db.OnboardingPlans.AsNoTracking()
+            .Include(p => p.NewHire)
+            .Include(p => p.Tasks).ThenInclude(t => t.AssigneeTeam)
+            .Include(p => p.Tasks).ThenInclude(t => t.BlockedWaitingTeam)
+            .Where(p => p.NewHireId == hireId && p.Status != PlanStatus.Cancelled)
+            .OrderByDescending(p => p.Id)
+            .FirstOrDefaultAsync(ct);
+
+        var faqs = await db.FaqEntries.AsNoTracking()
+            .Where(f => f.IsPublished)
+            .OrderBy(f => f.Id)
+            .ToListAsync(ct);
+
+        var bestFaq = FindBestFaq(faqs, normalized);
+
+        // 1) คำถามเกี่ยวกับสถานะงาน/บัญชี/อุปกรณ์ -> ดึงงานจริงจากแผน (และรวมขั้นตอนจาก FAQ ถ้ามี)
+        // "บัญชีธนาคาร" ไม่ใช่บัญชีผู้ใช้ในระบบ ห้ามตอบด้วยสถานะงานอีเมล
+        var taskText = normalized.Replace("บัญชีธนาคาร", "", StringComparison.Ordinal);
+        if (plan is not null && ContainsAny(taskText, TaskKeywords))
+        {
+            var matchedTasks = MatchPlanTasks(plan.Tasks, taskText);
+            if (matchedTasks.Count > 0)
+            {
+                var taskLines = matchedTasks.Select(t =>
+                    $"- {t.Title} ({StatusLabel(t.Status)}" +
+                    (t.AssigneeTeam is not null ? $" · ดูแลโดย{t.AssigneeTeam.Name}" : "") +
+                    $", กำหนด {t.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})" +
+                    (t.BlockedAt is null ? "" : $" · ติดปัญหา: {t.BlockedReason}") +
+                    (t.BlockedWaitingTeam is null ? "" : $" · รอ{t.BlockedWaitingTeam.Name}"));
+
+                var body = bestFaq is not null
+                    ? $"{bestFaq.Answer}\n\nสถานะงานของคุณในระบบ:\n{string.Join("\n", taskLines)}"
+                    : $"สถานะงานที่เกี่ยวข้องในแผนของคุณ:\n{string.Join("\n", taskLines)}";
+
+                var suggestedTeamId = matchedTasks.FirstOrDefault(t => t.AssigneeTeamId is not null)?.AssigneeTeamId
+                    ?? bestFaq?.TeamId;
+
+                return new AskAssistantResponse(
+                    "answer",
+                    body,
+                    bestFaq is not null ? "faq+my_plan" : "my_plan",
+                    suggestedTeamId,
+                    bestFaq?.IsSampleData ?? false);
+            }
+        }
+
+        // 2) คำถามเกี่ยวกับสวัสดิการ -> ดึงกฎสวัสดิการจริงตามประเภทการจ้าง
+        if (plan is not null && ContainsAny(normalized, BenefitKeywords))
+        {
+            var rules = await db.BenefitRules.AsNoTracking()
+                .Where(b => b.EmploymentType == plan.NewHire.EmploymentType)
+                .OrderBy(b => b.EligibleAfterDays)
+                .ThenBy(b => b.Name)
+                .ToListAsync(ct);
+
+            if (rules.Count > 0)
+            {
+                var lines = rules.Select(r =>
+                {
+                    var eligibleDate = plan.NewHire.StartDate.AddDays(r.EligibleAfterDays)
+                        .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    var desc = string.IsNullOrWhiteSpace(r.Description) ? "" : $" ({r.Description})";
+                    return $"- {r.Name}: เริ่มใช้สิทธิ์วันที่ {eligibleDate}{desc}";
+                });
+                var hrTeamId = await FindTeamIdByCodeAsync("HR", ct);
+                return new AskAssistantResponse(
+                    "answer",
+                    $"สิทธิ์สวัสดิการตามประเภทการจ้างของคุณ:\n{string.Join("\n", lines)}",
+                    "benefits",
+                    hrTeamId);
+            }
+        }
+
+        // 3) คำถามเกี่ยวกับวันแรก/การแต่งกาย/สถานที่ -> ดึงจาก FirstDayInfo
+        if (plan is not null && ContainsAny(normalized, FirstDayKeywords))
+        {
+            var infos = await db.FirstDayInfos.AsNoTracking()
+                .Where(i => i.TemplateId == plan.TemplateId)
+                .ToListAsync(ct);
+
+            var info = infos
+                .Where(i => (i.Department is null || i.Department == plan.NewHire.Department)
+                    && (i.WorkLocation is null || i.WorkLocation == plan.NewHire.WorkLocation))
+                .OrderByDescending(i => (i.Department is null ? 0 : 2) + (i.WorkLocation is null ? 0 : 1))
+                .FirstOrDefault();
+
+            if (info is not null)
+            {
+                var parts = new List<string>();
+                if (info.ArrivalTime is { } at) parts.Add($"เวลารายงานตัว: {at.ToString("HH:mm", CultureInfo.InvariantCulture)} น.");
+                if (!string.IsNullOrWhiteSpace(info.Location)) parts.Add($"สถานที่: {info.Location}");
+                if (!string.IsNullOrWhiteSpace(info.DressCode)) parts.Add($"การแต่งกาย: {info.DressCode}");
+                if (!string.IsNullOrWhiteSpace(info.ContactNote)) parts.Add($"ข้อมูลติดต่อ: {info.ContactNote}");
+
+                if (parts.Count > 0)
+                {
+                    var hrTeamId = await FindTeamIdByCodeAsync("HR", ct);
+                    return new AskAssistantResponse("answer", string.Join("\n", parts), "first_day_info", hrTeamId);
+                }
+            }
+        }
+
+        // 4) คำตอบจากคลัง FAQ ที่ HR เผยแพร่แล้ว (จับคำสำคัญ A3 ก่อน; ถ้าไม่เจอค่อยให้ AI ช่วยเลือก A6)
+        if (bestFaq is not null)
+        {
+            return new AskAssistantResponse(
+                "answer",
+                bestFaq.Answer,
+                "faq",
+                bestFaq.TeamId,
+                bestFaq.IsSampleData);
+        }
+
+        if (aiMatcher is not null && faqs.Count > 0)
+        {
+            var candidates = faqs.Select(f => new FaqCandidate(f.Id, f.Question, f.Keywords)).ToList();
+            var aiPickedId = await aiMatcher.PickFaqIdAsync(question.Trim(), candidates, ct);
+            var aiFaq = aiPickedId is { } id ? faqs.FirstOrDefault(f => f.Id == id) : null;
+            if (aiFaq is not null)
+            {
+                return new AskAssistantResponse(
+                    "answer",
+                    aiFaq.Answer,
+                    "faq_ai",
+                    aiFaq.TeamId,
+                    aiFaq.IsSampleData);
+            }
+        }
+
+        // 5) ไม่พบคำตอบที่ยืนยันแล้ว -> ตอบว่าไม่รู้ ห้ามเดา
+        var hintedTeamId = await GuessTeamIdAsync(normalized, ct);
+        return new AskAssistantResponse(
+            "unknown",
+            "ขออภัย ยังไม่พบคำตอบที่ยืนยันแล้วสำหรับคำถามนี้ คุณสามารถส่งเรื่องให้ฝ่ายที่เกี่ยวข้องช่วยตรวจสอบได้",
+            "none",
+            hintedTeamId);
+    }
+
+    private static FaqEntry? FindBestFaq(IReadOnlyList<FaqEntry> faqs, string normalizedQuestion)
+    {
+        FaqEntry? best = null;
+        var bestScore = 0;
+
+        foreach (var faq in faqs)
+        {
+            var score = 0;
+            var keywords = faq.Keywords
+                .Split([',', ';', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            foreach (var kw in keywords)
+            {
+                var lower = kw.ToLowerInvariant();
+                if (lower.Length >= 2 && normalizedQuestion.Contains(lower, StringComparison.Ordinal))
+                    score += 2;
+            }
+
+            var faqQ = faq.Question.Trim().ToLowerInvariant();
+            if (faqQ.Length >= 4 && (normalizedQuestion.Contains(faqQ, StringComparison.Ordinal) || faqQ.Contains(normalizedQuestion, StringComparison.Ordinal)))
+                score += 3;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = faq;
+            }
+        }
+
+        return bestScore > 0 ? best : null;
+    }
+
+    private static List<PlanTask> MatchPlanTasks(IReadOnlyList<PlanTask> tasks, string normalizedQuestion)
+    {
+        if (normalizedQuestion.Contains("งานค้าง", StringComparison.Ordinal) || normalizedQuestion.Contains("สถานะงาน", StringComparison.Ordinal))
+        {
+            return tasks
+                .Where(t => t.Status is not (PlanTaskStatus.Done or PlanTaskStatus.Received or PlanTaskStatus.Skipped))
+                .OrderBy(t => t.DueDate)
+                .Take(5)
+                .ToList();
+        }
+
+        var matched = new List<PlanTask>();
+        foreach (var task in tasks)
+        {
+            var titleLower = task.Title.ToLowerInvariant();
+            var codeLower = task.TaskCode.ToLowerInvariant();
+            var hit = TaskKeywords.Any(kw =>
+                normalizedQuestion.Contains(kw, StringComparison.Ordinal)
+                && (titleLower.Contains(kw, StringComparison.Ordinal)
+                    || (kw is "อีเมล" or "email" or "บัญชี" && (titleLower.Contains("อีเมล") || titleLower.Contains("บัญชี") || codeLower.Contains("email") || codeLower.Contains("account")))
+                    || (kw is "โน้ตบุ๊ก" or "โน๊ตบุ๊ค" or "คอม" or "อุปกรณ์" or "laptop" && (titleLower.Contains("โน้ตบุ๊ก") || titleLower.Contains("อุปกรณ์") || codeLower.Contains("laptop")))));
+
+            if (hit) matched.Add(task);
+        }
+
+        return matched.OrderBy(t => t.DueDate).Take(5).ToList();
+    }
+
+    private async Task<int?> FindTeamIdByCodeAsync(string code, CancellationToken ct)
+        => await db.Teams.AsNoTracking()
+            .Where(t => t.Code == code)
+            .Select(t => (int?)t.Id)
+            .FirstOrDefaultAsync(ct);
+
+    private async Task<int?> GuessTeamIdAsync(string q, CancellationToken ct)
+    {
+        // "it" ต้องเป็นคำเดี่ยว ไม่ใช่ตัวอักษรในคำอย่าง visit
+        if (ContainsAny(q, ["อีเมล", "email", "คอม", "โน้ตบุ๊ก", "รหัสผ่าน", "wifi", "vpn", "ไอที"])
+            || Regex.IsMatch(q, "(?<![a-z])it(?![a-z])"))
+            return await FindTeamIdByCodeAsync("IT", ct);
+        if (ContainsAny(q, ["เงินเดือน", "ภาษี", "บัญชีธนาคาร", "payroll"]))
+            return await FindTeamIdByCodeAsync("PAYROLL", ct);
+        if (ContainsAny(q, ["โต๊ะ", "จอดรถ", "บัตร", "face scan", "ธุรการ", "อาคาร"]))
+            return await FindTeamIdByCodeAsync("ADMIN", ct);
+        if (ContainsAny(q, ["อบรม", "ปฐมนิเทศ", "training"]))
+            return await FindTeamIdByCodeAsync("TRAINING", ct);
+        if (ContainsAny(q, ["ความปลอดภัย", "safety", "หมวก", "รองเท้าเซฟตี้"]))
+            return await FindTeamIdByCodeAsync("SAFETY", ct);
+        return await FindTeamIdByCodeAsync("HR", ct);
+    }
+
+    private static bool ContainsAny(string text, IReadOnlyList<string> terms)
+        => terms.Any(t => text.Contains(t, StringComparison.Ordinal));
+
+    private static string StatusLabel(PlanTaskStatus status) => status switch
+    {
+        PlanTaskStatus.Todo => "รอดำเนินการ",
+        PlanTaskStatus.InProgress => "กำลังดำเนินการ",
+        PlanTaskStatus.ReadyForPickup => "พร้อมรับของ",
+        PlanTaskStatus.Received => "รับของแล้ว",
+        PlanTaskStatus.IssueReported => "แจ้งปัญหาไว้",
+        PlanTaskStatus.Done => "เสร็จสิ้น",
+        PlanTaskStatus.Skipped => "ข้ามแล้ว",
+        _ => status.ToString(),
+    };
+}

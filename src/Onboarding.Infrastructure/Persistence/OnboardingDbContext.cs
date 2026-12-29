@@ -23,9 +23,13 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<Handover> Handovers => Set<Handover>();
     public DbSet<ProbationEvaluation> ProbationEvaluations => Set<ProbationEvaluation>();
+    public DbSet<ProgressReview> ProgressReviews => Set<ProgressReview>();
     public DbSet<MagicLinkToken> MagicLinkTokens => Set<MagicLinkToken>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
+    public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
+    public DbSet<PulseResponse> PulseResponses => Set<PulseResponse>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -84,6 +88,8 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
                 .OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.AssigneeTeam).WithMany().HasForeignKey(x => x.AssigneeTeamId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.BlockedWaitingTeam).WithMany().HasForeignKey(x => x.BlockedWaitingTeamId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Document>(e =>
@@ -106,6 +112,15 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
             e.HasIndex(x => new { x.PlanId, x.Round }).IsUnique();
             e.Property(x => x.Criteria).HasColumnType("jsonb");
             e.HasOne(x => x.Plan).WithMany(p => p.Evaluations).HasForeignKey(x => x.PlanId);
+        });
+
+        b.Entity<ProgressReview>(e =>
+        {
+            e.ToTable("progress_reviews");
+            e.HasIndex(x => new { x.PlanId, x.Checkpoint, x.Reviewer }).IsUnique();
+            e.Property(x => x.Criteria).HasColumnType("jsonb");
+            e.Property(x => x.Focus).HasColumnType("jsonb");
+            e.HasOne(x => x.Plan).WithMany(p => p.Reviews).HasForeignKey(x => x.PlanId);
         });
 
         b.Entity<InboundEvent>(e =>
@@ -164,6 +179,32 @@ public class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options)
             e.Property(x => x.After).HasColumnType("jsonb");
             e.HasIndex(x => new { x.Entity, x.EntityId });
             e.HasIndex(x => x.At);
+        });
+
+        b.Entity<FaqEntry>(e =>
+        {
+            e.ToTable("faq_entries");
+            e.HasIndex(x => x.IsPublished);
+            e.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<SupportRequest>(e =>
+        {
+            e.ToTable("support_requests");
+            e.HasIndex(x => new { x.TeamId, x.Status });
+            e.HasIndex(x => new { x.NewHireId, x.CreatedAt });
+            e.HasOne(x => x.NewHire).WithMany().HasForeignKey(x => x.NewHireId);
+            e.HasOne(x => x.Plan).WithMany().HasForeignKey(x => x.PlanId);
+            e.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<PulseResponse>(e =>
+        {
+            e.ToTable("pulse_responses");
+            e.HasIndex(x => new { x.PlanId, x.Moment }).IsUnique();
+            e.HasOne(x => x.Plan).WithMany().HasForeignKey(x => x.PlanId);
         });
 
         // ---- กติการ่วม: ชื่อคอลัมน์ snake_case + enum เป็นข้อความ snake_case ----

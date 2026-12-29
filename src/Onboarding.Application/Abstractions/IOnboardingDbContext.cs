@@ -24,9 +24,13 @@ public interface IOnboardingDbContext
     DbSet<Document> Documents { get; }
     DbSet<Handover> Handovers { get; }
     DbSet<ProbationEvaluation> ProbationEvaluations { get; }
+    DbSet<ProgressReview> ProgressReviews { get; }
     DbSet<MagicLinkToken> MagicLinkTokens { get; }
     DbSet<OutboxMessage> OutboxMessages { get; }
     DbSet<AuditLog> AuditLogs { get; }
+    DbSet<FaqEntry> FaqEntries { get; }
+    DbSet<SupportRequest> SupportRequests { get; }
+    DbSet<PulseResponse> PulseResponses { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

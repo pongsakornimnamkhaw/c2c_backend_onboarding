@@ -30,10 +30,14 @@ public class PlanTask
     public string? CompletedBy { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public string? Note { get; set; }
+    public string? BlockedReason { get; set; }                // งานติดเก็บแยกจาก Status · ว่าง = ไม่ติด
+    public int? BlockedWaitingTeamId { get; set; }            // FK → teams.id ฝ่ายที่รออยู่ (ไม่บังคับ)
+    public DateTimeOffset? BlockedAt { get; set; }
 
     public OnboardingPlan Plan { get; set; } = null!;
     public TemplateTask? SourceTemplateTask { get; set; }
     public Team? AssigneeTeam { get; set; }
+    public Team? BlockedWaitingTeam { get; set; }
     public List<Document> Documents { get; set; } = [];
     public Handover? Handover { get; set; }
 
@@ -64,6 +68,7 @@ public class PlanTask
         RequireHandover();
         Require(Status == PlanTaskStatus.ReadyForPickup, "ยืนยันรับได้เมื่อทีมลงนัดรับแล้วเท่านั้น");
         Status = PlanTaskStatus.Received;
+        ClearBlock();
         CompletedBy = receivedBy;
         CompletedAt = at;
     }
@@ -83,6 +88,7 @@ public class PlanTask
         Require(!RequiresHandover, "งานส่งมอบต้องให้พนักงานยืนยันรับ ใช้ปุ่มจบงานไม่ได้");
         Require(Status == PlanTaskStatus.InProgress, "จบงานได้เฉพาะงานที่กำลังดำเนินการ");
         Status = PlanTaskStatus.Done;
+        ClearBlock();
         CompletedBy = completedBy;
         CompletedAt = at;
     }
@@ -93,7 +99,23 @@ public class PlanTask
         Require(!IsMandatory, "งานบังคับข้ามไม่ได้");
         Require(Status is not (PlanTaskStatus.Done or PlanTaskStatus.Received or PlanTaskStatus.Skipped), "งานนี้จบหรือถูกข้ามไปแล้ว");
         Status = PlanTaskStatus.Skipped;
+        ClearBlock();
     }
+
+    /// <summary>แจ้งว่างานติด — ได้ทุกงานที่ยังไม่จบ ต้องมีเหตุผล สถานะงานไม่เปลี่ยน</summary>
+    public void Block(string reason, Team? waitingOn, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Require(!IsClosed, "งานนี้จบหรือถูกข้ามไปแล้ว แจ้งว่าติดไม่ได้");
+        Require(BlockedAt is null, "งานนี้แจ้งว่าติดไว้แล้ว");
+        BlockedReason = reason.Trim();
+        BlockedWaitingTeam = waitingOn;
+        BlockedWaitingTeamId = waitingOn?.Id;
+        BlockedAt = at;
+    }
+
+    /// <summary>ปลดสถานะติด · จบหรือข้ามงานก็ปลดให้เอง</summary>
+    public void Unblock() => ClearBlock();
 
     /// <summary>เลื่อนวันเริ่มงานหลังลงนัดไว้แล้ว: ยกเลิกนัดเดิมและคืนเป็นกำลังดำเนินการจนกว่าจะลงนัดใหม่ (สเปกหัวข้อ 10.4)</summary>
     public void ReturnToInProgressForReschedule()
@@ -104,8 +126,19 @@ public class PlanTask
     /// <summary>ทั้งแผนถูกยกเลิกก่อนเริ่มงาน: งานค้างเป็น skipped ได้แม้เป็นงานบังคับ (สเปกหัวข้อ 10.4)</summary>
     public void SkipBecausePlanCancelled()
     {
-        if (Status is not (PlanTaskStatus.Done or PlanTaskStatus.Received or PlanTaskStatus.Skipped))
-            Status = PlanTaskStatus.Skipped;
+        if (IsClosed) return;
+        Status = PlanTaskStatus.Skipped;
+        ClearBlock();
+    }
+
+    private bool IsClosed => Status is PlanTaskStatus.Done or PlanTaskStatus.Received or PlanTaskStatus.Skipped;
+
+    private void ClearBlock()
+    {
+        BlockedReason = null;
+        BlockedWaitingTeam = null;
+        BlockedWaitingTeamId = null;
+        BlockedAt = null;
     }
 
     private void RequireHandover() => Require(RequiresHandover, "งานนี้ไม่ใช่งานส่งมอบ");

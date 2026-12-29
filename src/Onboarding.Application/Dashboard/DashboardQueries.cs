@@ -32,7 +32,8 @@ public sealed record DashboardSummary(
     int DeadOutbox);
 
 public sealed record DashboardTask(
-    int Id, string Title, string? TeamCode, string? TeamName, AssigneeType AssigneeType, DateOnly DueDate, PlanTaskStatus Status, bool Done);
+    int Id, string Title, string? TeamCode, string? TeamName, AssigneeType AssigneeType, DateOnly DueDate, PlanTaskStatus Status, bool Done,
+    BlockedDto? Blocked, ContactDto? Contact);
 
 public sealed record NewHireListItem(
     int NewHireId,
@@ -128,6 +129,7 @@ public sealed class DashboardQueries(
         var plan = await db.OnboardingPlans.AsNoTracking()
             .Include(p => p.NewHire)
             .Include(p => p.Tasks).ThenInclude(t => t.AssigneeTeam)
+            .Include(p => p.Tasks).ThenInclude(t => t.BlockedWaitingTeam)
             .Include(p => p.Tasks).ThenInclude(t => t.Documents)
             .Include(p => p.Evaluations)
             .Where(p => p.NewHireId == newHireId)
@@ -182,7 +184,7 @@ public sealed class DashboardQueries(
     public static string ReadinessOf(OnboardingPlan plan, DateOnly today)
     {
         if (plan.Status != PlanStatus.Active
-            || plan.Tasks.Any(t => IsOverdue(t, today) || t.Status == PlanTaskStatus.IssueReported))
+            || plan.Tasks.Any(t => IsOverdue(t, today) || IsBlocked(t) || t.Status == PlanTaskStatus.IssueReported))
             return NeedsAttention;
 
         var blocking = plan.Tasks.Where(t => t.IsBlocking).ToList();
@@ -193,8 +195,10 @@ public sealed class DashboardQueries(
         ? t.Status is PlanTaskStatus.ReadyForPickup or PlanTaskStatus.Received
         : t.Status == PlanTaskStatus.Done;
 
+    public static bool IsBlocked(PlanTask t) => t.BlockedAt is not null && TaskQueries.IsOpen(t.Status);
+
     /// <summary>งานส่งมอบที่ลงนัดแล้วไม่นับว่าเลยกำหนดของฝั่งทีม</summary>
-    private static bool IsOverdue(PlanTask t, DateOnly today)
+    public static bool IsOverdue(PlanTask t, DateOnly today)
         => TaskQueries.IsOpen(t.Status) && t.Status != PlanTaskStatus.ReadyForPickup && t.DueDate < today;
 
     private static NewHireListItem ToListItem(OnboardingPlan p, DateOnly today) => new(
@@ -205,7 +209,8 @@ public sealed class DashboardQueries(
         p.Tasks.Count(t => IsOverdue(t, today)),
         [.. p.Tasks.OrderBy(t => t.DueDate).ThenBy(t => t.Id).Select(t => new DashboardTask(
             t.Id, t.Title, t.AssigneeTeam?.Code, t.AssigneeTeam?.Name, t.AssigneeType, t.DueDate, t.Status,
-            t.Status is PlanTaskStatus.Done or PlanTaskStatus.Received))]);
+            t.Status is PlanTaskStatus.Done or PlanTaskStatus.Received,
+            TaskQueries.BlockedOf(t), TaskQueries.ContactOf(t, p)))]);
 
     private async Task<List<OnboardingPlan>> LoadScopedPlansAsync(CancellationToken ct)
     {
@@ -216,6 +221,7 @@ public sealed class DashboardQueries(
         return await db.OnboardingPlans.AsNoTracking()
             .Include(p => p.NewHire)
             .Include(p => p.Tasks).ThenInclude(t => t.AssigneeTeam)
+            .Include(p => p.Tasks).ThenInclude(t => t.BlockedWaitingTeam)
             .Where(p => p.Status != PlanStatus.Cancelled && p.Status != PlanStatus.Completed)
             .Where(p => all || (p.ScopeId != null && scopes.Contains(p.ScopeId)))
             .ToListAsync(ct);

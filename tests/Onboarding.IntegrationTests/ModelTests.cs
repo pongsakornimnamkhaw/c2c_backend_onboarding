@@ -22,6 +22,8 @@ public class ModelTests
     [InlineData("team_members")] [InlineData("benefit_rules")] [InlineData("first_day_info")]
     [InlineData("documents")] [InlineData("handovers")] [InlineData("probation_evaluations")]
     [InlineData("magic_link_tokens")] [InlineData("outbox_messages")] [InlineData("audit_logs")]
+    [InlineData("progress_reviews")]
+    [InlineData("faq_entries")] [InlineData("support_requests")] [InlineData("pulse_responses")]
     public void Creates_table_from_the_database_document(string table)
         => Assert.Contains($"CREATE TABLE {table} ", CreateScript());
 
@@ -55,4 +57,14 @@ public class ModelTests
     [Fact]
     public void Stores_the_pdpa_consent_time_on_new_hires()
         => Assert.Contains("pdpa_accepted_at timestamp with time zone,", CreateScript());
+
+    [Fact]
+    public void Enforces_unique_pulse_per_plan_and_moment_and_excludes_sensitive_tables_from_audit()
+    {
+        var sql = CreateScript();
+        Assert.Contains("CREATE UNIQUE INDEX \"IX_pulse_responses_plan_id_moment\"", sql);
+        Assert.True(Onboarding.Infrastructure.Persistence.Interceptors.AuditLogInterceptor.IsAudited(typeof(Onboarding.Domain.Entities.FaqEntry)));
+        Assert.False(Onboarding.Infrastructure.Persistence.Interceptors.AuditLogInterceptor.IsAudited(typeof(Onboarding.Domain.Entities.SupportRequest)));
+        Assert.False(Onboarding.Infrastructure.Persistence.Interceptors.AuditLogInterceptor.IsAudited(typeof(Onboarding.Domain.Entities.PulseResponse)));
+    }
 }

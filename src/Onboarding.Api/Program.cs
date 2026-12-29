@@ -65,15 +65,20 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 // Map Endpoints เรียงตามตัวอักษร A–Z เพื่อลด Merge Conflict ระหว่าง Dev A / Dev B (ตาม AGENTS.md)
+app.MapAssistantEndpoints();
 app.MapAuditEndpoints();
 app.MapAuthEndpoints();
 app.MapDashboardEndpoints();
 app.MapDocumentsEndpoints();
+app.MapFaqEndpoints();
 app.MapManpowerEventsEndpoints();
 app.MapMeEndpoints();
 app.MapOutboxEndpoints();
 app.MapPlansEndpoints();
 app.MapProbationEndpoints();
+app.MapProgressEndpoints();
+app.MapPulseEndpoints();
+app.MapSupportRequestsEndpoints();
 app.MapTasksEndpoints();
 app.MapTeamsEndpoints();
 app.MapTemplatesEndpoints();

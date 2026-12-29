@@ -32,16 +32,24 @@ public class DevSeedTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         var plans = await db.OnboardingPlans.Include(p => p.NewHire).Include(p => p.Tasks)
             .OrderBy(p => p.NewHire.ManpowerEmployeeId).ToListAsync();
 
-        Assert.Equal(["office", "site"], plans.Select(p => p.NewHire.WorkLocation!));
+        Assert.Equal(["office", "site", "office"], plans.Select(p => p.NewHire.WorkLocation!));
         Assert.All(plans, p =>
         {
             Assert.Equal(PlanStatus.Active, p.Status);
-            Assert.Equal(new DateOnly(2027, 5, 30), p.ProbationDueDate);
             Assert.All(p.Tasks, t => Assert.Equal(p.NewHire.StartDate.AddDays(t.OffsetDays), t.DueDate));
         });
-        Assert.Equal(23, plans[0].Tasks.Count);
+        Assert.All(plans.Take(2), p => Assert.Equal(new DateOnly(2027, 5, 30), p.ProbationDueDate));
+        Assert.Equal(29, plans[0].Tasks.Count);
         Assert.DoesNotContain(plans[0].Tasks, t => t.TaskCode is "PPE" or "SAFETY_TRAINING");
-        Assert.Equal(25, plans[1].Tasks.Count);
+        Assert.Equal(31, plans[1].Tasks.Count);
+
+        // คนที่ผ่านรอบ 45 และ 90 แล้ว: งานก่อนช่วงทดลองงานจบหมด มีผลของหัวหน้าและของตัวเองครบทั้งสองรอบ
+        var reviewed = plans[2];
+        Assert.Equal(new DateOnly(2027, 1, 17), reviewed.ProbationDueDate);
+        Assert.All(reviewed.Tasks.Where(t => t.Stage != OnboardingStage.Probation),
+            t => Assert.True(t.Status is PlanTaskStatus.Done or PlanTaskStatus.Received, t.TaskCode));
+        Assert.Equal(4, await db.ProgressReviews.CountAsync(r => r.PlanId == reviewed.Id));
+        Assert.True(await db.Teams.AllAsync(t => t.ContactName != null && t.ContactNote != null));
 
         var notebook = plans[0].Tasks.Single(t => t.TaskCode == "IT_NOTEBOOK");
         Assert.True(notebook is { RequiresHandover: true, IsBlocking: true, IsMandatory: true, Status: PlanTaskStatus.Todo });

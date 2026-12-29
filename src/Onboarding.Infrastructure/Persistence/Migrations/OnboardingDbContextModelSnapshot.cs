@@ -168,6 +168,63 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                     b.ToTable("documents", (string)null);
                 });
 
+            modelBuilder.Entity("Onboarding.Domain.Entities.FaqEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_published");
+
+                    b.Property<bool>("IsSampleData")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_sample_data");
+
+                    b.Property<string>("Keywords")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("keywords");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("question");
+
+                    b.Property<int?>("TeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsPublished");
+
+                    b.HasIndex("TeamId");
+
+                    b.ToTable("faq_entries", (string)null);
+                });
+
             modelBuilder.Entity("Onboarding.Domain.Entities.FirstDayInfo", b =>
                 {
                     b.Property<int>("Id")
@@ -617,6 +674,18 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("assignee_type");
 
+                    b.Property<DateTimeOffset?>("BlockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blocked_at");
+
+                    b.Property<string>("BlockedReason")
+                        .HasColumnType("text")
+                        .HasColumnName("blocked_reason");
+
+                    b.Property<int?>("BlockedWaitingTeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("blocked_waiting_team_id");
+
                     b.Property<string>("Category")
                         .HasColumnType("text")
                         .HasColumnName("category");
@@ -701,6 +770,8 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AssigneeTeamId");
 
+                    b.HasIndex("BlockedWaitingTeamId");
+
                     b.HasIndex("SourceTemplateTaskId");
 
                     b.HasIndex("PlanId", "TaskCode")
@@ -778,6 +849,164 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                     b.ToTable("probation_evaluations", (string)null);
                 });
 
+            modelBuilder.Entity("Onboarding.Domain.Entities.ProgressReview", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Checkpoint")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("checkpoint");
+
+                    b.Property<string>("Criteria")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("criteria");
+
+                    b.Property<string>("Focus")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("focus");
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("integer")
+                        .HasColumnName("plan_id");
+
+                    b.Property<string>("Reviewer")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reviewer");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("SubmittedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("submitted_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "Checkpoint", "Reviewer")
+                        .IsUnique();
+
+                    b.ToTable("progress_reviews", (string)null);
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.Entities.PulseResponse", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("text")
+                        .HasColumnName("comment");
+
+                    b.Property<string>("Moment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("moment");
+
+                    b.Property<int>("Mood")
+                        .HasColumnType("integer")
+                        .HasColumnName("mood");
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("integer")
+                        .HasColumnName("plan_id");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<bool>("WantsContact")
+                        .HasColumnType("boolean")
+                        .HasColumnName("wants_contact");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "Moment")
+                        .IsUnique();
+
+                    b.ToTable("pulse_responses", (string)null);
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.Entities.SupportRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("HandledBy")
+                        .HasColumnType("text")
+                        .HasColumnName("handled_by");
+
+                    b.Property<int>("NewHireId")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_hire_id");
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("integer")
+                        .HasColumnName("plan_id");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_id");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("topic");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("NewHireId", "CreatedAt");
+
+                    b.HasIndex("TeamId", "Status");
+
+                    b.ToTable("support_requests", (string)null);
+                });
+
             modelBuilder.Entity("Onboarding.Domain.Entities.Team", b =>
                 {
                     b.Property<int>("Id")
@@ -791,6 +1020,14 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("code");
+
+                    b.Property<string>("ContactName")
+                        .HasColumnType("text")
+                        .HasColumnName("contact_name");
+
+                    b.Property<string>("ContactNote")
+                        .HasColumnType("text")
+                        .HasColumnName("contact_note");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -985,6 +1222,16 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                     b.Navigation("PlanTask");
                 });
 
+            modelBuilder.Entity("Onboarding.Domain.Entities.FaqEntry", b =>
+                {
+                    b.HasOne("Onboarding.Domain.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Team");
+                });
+
             modelBuilder.Entity("Onboarding.Domain.Entities.FirstDayInfo", b =>
                 {
                     b.HasOne("Onboarding.Domain.Entities.OnboardingTemplate", "Template")
@@ -1050,6 +1297,11 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AssigneeTeamId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Onboarding.Domain.Entities.Team", "BlockedWaitingTeam")
+                        .WithMany()
+                        .HasForeignKey("BlockedWaitingTeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Onboarding.Domain.Entities.OnboardingPlan", "Plan")
                         .WithMany("Tasks")
                         .HasForeignKey("PlanId")
@@ -1062,6 +1314,8 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("AssigneeTeam");
+
+                    b.Navigation("BlockedWaitingTeam");
 
                     b.Navigation("Plan");
 
@@ -1077,6 +1331,55 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.Entities.ProgressReview", b =>
+                {
+                    b.HasOne("Onboarding.Domain.Entities.OnboardingPlan", "Plan")
+                        .WithMany("Reviews")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.Entities.PulseResponse", b =>
+                {
+                    b.HasOne("Onboarding.Domain.Entities.OnboardingPlan", "Plan")
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.Entities.SupportRequest", b =>
+                {
+                    b.HasOne("Onboarding.Domain.Entities.NewHire", "NewHire")
+                        .WithMany()
+                        .HasForeignKey("NewHireId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Onboarding.Domain.Entities.OnboardingPlan", "Plan")
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Onboarding.Domain.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("NewHire");
+
+                    b.Navigation("Plan");
+
+                    b.Navigation("Team");
                 });
 
             modelBuilder.Entity("Onboarding.Domain.Entities.TeamMember", b =>
@@ -1127,6 +1430,8 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Onboarding.Domain.Entities.OnboardingPlan", b =>
                 {
                     b.Navigation("Evaluations");
+
+                    b.Navigation("Reviews");
 
                     b.Navigation("Tasks");
                 });

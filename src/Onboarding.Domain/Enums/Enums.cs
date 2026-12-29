@@ -15,6 +15,12 @@ public enum OutboxStatus { Pending, Sent, Dead }
 /// <summary>ผลที่หัวหน้าเสนอ</summary>
 public enum ProbationResult { Pass, Fail, Extend }
 
+/// <summary>รอบประเมินระหว่างทดลองงาน (progress_reviews.checkpoint)</summary>
+public enum ReviewCheckpoint { Day45, Day90, Final }
+
+/// <summary>ใครเป็นผู้ประเมินในรอบนั้น</summary>
+public enum ReviewerType { Manager, Self }
+
 /// <summary>สถานะการส่งผลทดลองงานกลับไป Manpower</summary>
 public enum ProbationSyncStatus { Disabled, Pending, Sent, Failed }
 
@@ -23,3 +29,9 @@ public enum AssigneeType { Team, Manager, NewHire, Buddy, System }
 
 /// <summary>ช่วง 1 ใน 5 ของแผน Onboarding (D-14, D-7, วันแรก, เดือนแรก, ทดลองงาน)</summary>
 public enum OnboardingStage { PreBoarding, PreStart, FirstDay, FirstMonth, Probation }
+
+/// <summary>สถานะเรื่องขอความช่วยเหลือที่พนักงานส่งให้ฝ่ายสนับสนุน (support_requests.status)</summary>
+public enum SupportRequestStatus { Open, InProgress, Resolved }
+
+/// <summary>ช่วงเวลาเก็บความรู้สึกพนักงานระหว่าง Onboarding (pulse_responses.moment)</summary>
+public enum PulseMoment { Day1, Day7, Day30, Day45, Day90 }

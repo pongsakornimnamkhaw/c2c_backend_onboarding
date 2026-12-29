@@ -22,4 +22,5 @@ public class OnboardingPlan
     public OnboardingTemplate? Template { get; set; }
     public List<PlanTask> Tasks { get; set; } = [];
     public List<ProbationEvaluation> Evaluations { get; set; } = [];
+    public List<ProgressReview> Reviews { get; set; } = [];
 }

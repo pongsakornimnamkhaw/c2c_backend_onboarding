@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Onboarding.Application.Abstractions;
+using Onboarding.Infrastructure.Assistant;
 using Onboarding.Infrastructure.Email;
 using Onboarding.Infrastructure.Manpower;
 using Onboarding.Infrastructure.Persistence;
@@ -46,7 +47,9 @@ public static class DependencyInjection
             }));
         services.AddScoped<IOnboardingDbContext>(sp => sp.GetRequiredService<OnboardingDbContext>());
 
-        // ---- ความปลอดภัย / ไฟล์ / อีเมล ----
+        // ---- ความปลอดภัย / ไฟล์ / อีเมล / แชตบอต AI ----
+        services.Configure<AssistantAiOptions>(config.GetSection("Assistant:Ai"));
+        services.AddHttpClient<IAssistantAiMatcher, OpenAiCompatibleFaqMatcher>();
         services.Configure<SecurityOptions>(config.GetSection("Security"));
         services.Configure<StorageOptions>(config.GetSection("Storage"));
         services.Configure<EmailOptions>(config.GetSection("Email"));
