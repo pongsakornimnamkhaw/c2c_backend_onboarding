@@ -74,6 +74,8 @@ public sealed class PulseService(
     public async Task<MyPulseDto> SubmitAsync(SubmitPulseRequest req, CancellationToken ct = default)
     {
         var moment = req.Moment ?? throw Invalid.Field("moment", "กรุณาระบุช่วงเวลาที่ตอบแบบสอบถาม");
+        if (!Enum.IsDefined(moment))
+            throw Invalid.Field("moment", "ช่วงเวลาที่ตอบแบบสอบถามไม่ถูกต้อง");
         if (req.Mood is < 1 or > 5)
             throw Invalid.Field("mood", "คะแนนความรู้สึกต้องอยู่ระหว่าง 1 ถึง 5");
 

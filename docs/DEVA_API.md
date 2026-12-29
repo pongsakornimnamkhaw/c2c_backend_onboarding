@@ -49,13 +49,9 @@
 
 ## โน้ตสำหรับ BE-B (การ Merge และ AI Config)
 
-1. **ลำดับการ Merge PR ของ BE-A (`#13` – `#18`)**:
-   - `#13` (`feat/db-bea-schema` — A1) → Merge เข้า `main` ก่อน
-   - `#14` (`feat/assistant-faq` — A2), `#16` (`feat/support-requests` — A4), `#17` (`feat/pulse-check` — A5) → เปลี่ยน base เป็น `main` แล้ว Merge ต่อได้ทันที
-   - `#15` (`feat/assistant-ask` — A3) → หลัง `#14`
-   - `#18` (`feat/assistant-ai` — A6) → หลัง `#15`
-2. **Migration (`#12` vs `#13`)**:
-   - ทั้ง `#12` (BE-B) และ `#13` (BE-A) มี EF Migration แยกกัน หาก `#12` Merge เข้า `main` ก่อน ให้แจ้ง BE-A เพื่อ rebase `#13` และอัปเดต `OnboardingDbContextModelSnapshot.cs` ให้ไม่ชนกัน
+1. **การรวมเข้า `main`**: งาน BE-A (`#13`–`#18`) และ BE-B (`#12`) รวมพร้อมกันผ่าน branch `feat/integrate-post-interview`
+2. **Migration**: โมเดลของ `AddBeAHelpAndPulseTables` สร้างใหม่ทับบน `AddBlockedTasksAndProgressReviews` แล้ว (รหัสและคำสั่ง SQL เดิม) · ดึง `main` แล้วรัน `dotnet ef database update`
+
 3. **กติกากันชนและข้อมูลอ่อนไหว**:
    - ไม่ได้แก้ `NotificationService.cs`, `DevDataSeeder.cs`, `PermanentTemplate.cs`, `SessionGuard.cs`
    - `SupportRequest` และ `PulseResponse` ไม่ได้อยู่ใน `AuditLogInterceptor.Audited` จึงไม่ถูกบันทึกลง `audit_logs`

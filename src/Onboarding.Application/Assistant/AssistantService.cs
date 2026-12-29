@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auth;
@@ -41,6 +42,7 @@ public sealed class AssistantService(
         var plan = await db.OnboardingPlans.AsNoTracking()
             .Include(p => p.NewHire)
             .Include(p => p.Tasks).ThenInclude(t => t.AssigneeTeam)
+            .Include(p => p.Tasks).ThenInclude(t => t.BlockedWaitingTeam)
             .Where(p => p.NewHireId == hireId && p.Status != PlanStatus.Cancelled)
             .OrderByDescending(p => p.Id)
             .FirstOrDefaultAsync(ct);
@@ -53,15 +55,19 @@ public sealed class AssistantService(
         var bestFaq = FindBestFaq(faqs, normalized);
 
         // 1) คำถามเกี่ยวกับสถานะงาน/บัญชี/อุปกรณ์ -> ดึงงานจริงจากแผน (และรวมขั้นตอนจาก FAQ ถ้ามี)
-        if (plan is not null && ContainsAny(normalized, TaskKeywords))
+        // "บัญชีธนาคาร" ไม่ใช่บัญชีผู้ใช้ในระบบ ห้ามตอบด้วยสถานะงานอีเมล
+        var taskText = normalized.Replace("บัญชีธนาคาร", "", StringComparison.Ordinal);
+        if (plan is not null && ContainsAny(taskText, TaskKeywords))
         {
-            var matchedTasks = MatchPlanTasks(plan.Tasks, normalized);
+            var matchedTasks = MatchPlanTasks(plan.Tasks, taskText);
             if (matchedTasks.Count > 0)
             {
                 var taskLines = matchedTasks.Select(t =>
                     $"- {t.Title} ({StatusLabel(t.Status)}" +
                     (t.AssigneeTeam is not null ? $" · ดูแลโดย{t.AssigneeTeam.Name}" : "") +
-                    $", กำหนด {t.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})");
+                    $", กำหนด {t.DueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})" +
+                    (t.BlockedAt is null ? "" : $" · ติดปัญหา: {t.BlockedReason}") +
+                    (t.BlockedWaitingTeam is null ? "" : $" · รอ{t.BlockedWaitingTeam.Name}"));
 
                 var body = bestFaq is not null
                     ? $"{bestFaq.Answer}\n\nสถานะงานของคุณในระบบ:\n{string.Join("\n", taskLines)}"
@@ -239,7 +245,9 @@ public sealed class AssistantService(
 
     private async Task<int?> GuessTeamIdAsync(string q, CancellationToken ct)
     {
-        if (ContainsAny(q, ["อีเมล", "email", "คอม", "โน้ตบุ๊ก", "รหัสผ่าน", "wifi", "vpn", "ไอที", "it"]))
+        // "it" ต้องเป็นคำเดี่ยว ไม่ใช่ตัวอักษรในคำอย่าง visit
+        if (ContainsAny(q, ["อีเมล", "email", "คอม", "โน้ตบุ๊ก", "รหัสผ่าน", "wifi", "vpn", "ไอที"])
+            || Regex.IsMatch(q, "(?<![a-z])it(?![a-z])"))
             return await FindTeamIdByCodeAsync("IT", ct);
         if (ContainsAny(q, ["เงินเดือน", "ภาษี", "บัญชีธนาคาร", "payroll"]))
             return await FindTeamIdByCodeAsync("PAYROLL", ct);

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
@@ -110,17 +111,10 @@ public sealed class SupportRequestService(
             .Select(m => m.EmployeeEmail)
             .ToListAsync(ct);
 
-        if (teamEmails.Count > 0)
-        {
-            var payload = JsonSerializer.Serialize(new
-            {
-                recipients = teamEmails,
-                teamCode = team.Code,
-                topic = entity.Topic,
-                planId = plan.Id,
-            });
-            await outbox.EnqueueAsync("support_request.opened", payload, ct: ct);
-        }
+        var body = $"<p>{Encode(plan.NewHire.FirstNameTh)} {Encode(plan.NewHire.LastNameTh)} ขอความช่วยเหลือเรื่อง \"{Encode(entity.Topic)}\"</p>"
+            + $"<p>{Encode(entity.Detail)}</p>";
+        foreach (var to in teamEmails)
+            await outbox.EnqueueAsync(OutboxTypes.Email, Payload(to, "มีเรื่องขอความช่วยเหลือใหม่", body), ct: ct);
 
         await db.SaveChangesAsync(ct);
 
@@ -211,14 +205,9 @@ public sealed class SupportRequestService(
         var employeeEmail = entity.NewHire.CompanyEmail ?? entity.NewHire.PersonalEmail;
         if (!string.IsNullOrWhiteSpace(employeeEmail))
         {
-            var payload = JsonSerializer.Serialize(new
-            {
-                recipient = employeeEmail,
-                requestId = entity.Id,
-                teamCode = entity.Team.Code,
-                topic = entity.Topic,
-            });
-            await outbox.EnqueueAsync("support_request.resolved", payload, $"support-resolved:{entity.Id}", ct);
+            var body = $"<p>{Encode(entity.Team.Name)}ตอบเรื่อง \"{Encode(entity.Topic)}\" แล้ว</p><p>{Encode(entity.ResolutionNote!)}</p>";
+            await outbox.EnqueueAsync(OutboxTypes.Email, Payload(employeeEmail, "เรื่องขอความช่วยเหลือได้รับคำตอบแล้ว", body),
+                $"support-resolved:{entity.Id}", ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -228,9 +217,9 @@ public sealed class SupportRequestService(
 
     private async Task<List<int>> RequireMyTeamIdsAsync(CancellationToken ct)
     {
-        var email = auth.RequireAuthenticatedEmail();
+        var email = auth.RequireAuthenticatedEmail().ToLowerInvariant();
         var teamIds = await db.TeamMembers.AsNoTracking()
-            .Where(m => m.EmployeeEmail == email)
+            .Where(m => m.EmployeeEmail.ToLower() == email)
             .Select(m => m.TeamId)
             .Distinct()
             .ToListAsync(ct);
@@ -240,6 +229,11 @@ public sealed class SupportRequestService(
 
         return teamIds;
     }
+
+    private static string Payload(string to, string subject, string body)
+        => JsonSerializer.Serialize(new EmailOutboxPayload(to, subject, body), JsonSerializerOptions.Web);
+
+    private static string Encode(string value) => WebUtility.HtmlEncode(value);
 
     private static SupportRequestDto ToDto(SupportRequest r)
         => new(

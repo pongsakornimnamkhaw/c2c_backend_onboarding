@@ -91,7 +91,7 @@ public sealed class OpenAiCompatibleFaqMatcher(
             // ยืนยันว่า id ที่ AI เลือกอยู่ในรายการที่ HR เผยแพร่จริง (กัน AI มั่วเลข)
             return faqs.Any(f => f.Id == pickedId.Value) ? pickedId.Value : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or IndexOutOfRangeException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)  // AI ล่มแบบไหนก็ตาม บอตต้องยังตอบได้
         {
             logger.LogWarning(ex, "Assistant AI matcher failed; falling back to keyword mode");
             return null;

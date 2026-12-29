@@ -20,8 +20,8 @@ public static class SupportRequestsEndpoints
 
         var team = app.MapGroup("/api/support-requests").RequireSignedIn();
 
-        team.MapGet("/", async (SupportRequestStatus? status, SupportRequestService support, CancellationToken ct) =>
-            Results.Ok(await support.ListForMyTeamsAsync(status, ct)));
+        team.MapGet("/", async (string? status, SupportRequestService support, CancellationToken ct) =>
+            Results.Ok(await support.ListForMyTeamsAsync(QueryEnum.Parse<SupportRequestStatus>("status", status), ct)));
 
         team.MapPost("/{id:int}/start", async (int id, SupportRequestService support, CancellationToken ct) =>
             Results.Ok(await support.StartAsync(id, ct)));

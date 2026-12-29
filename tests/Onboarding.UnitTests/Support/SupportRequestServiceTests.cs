@@ -76,7 +76,7 @@ public class SupportRequestServiceTests
         Assert.Equal(SupportRequestStatus.Open, created.Status);
         Assert.Equal("IT", created.TeamCode);
         Assert.Single(await empSvc.ListMineAsync());
-        Assert.Single(scope.Db.OutboxMessages, m => m.Type == "support_request.opened");
+        Assert.Single(scope.Db.OutboxMessages, m => m.Type == OutboxTypes.Email);
 
         var itSvc = CreateService(scope, "it.staff@supalai.com");
         var queue = await itSvc.ListForMyTeamsAsync();
@@ -89,7 +89,7 @@ public class SupportRequestServiceTests
         var resolved = await itSvc.ResolveAsync(created.Id, new ResolveSupportRequest("รีเซ็ตรหัสผ่านและส่งลิงก์ใหม่แล้ว"));
         Assert.Equal(SupportRequestStatus.Resolved, resolved.Status);
         Assert.Equal("รีเซ็ตรหัสผ่านและส่งลิงก์ใหม่แล้ว", resolved.ResolutionNote);
-        Assert.Single(scope.Db.OutboxMessages, m => m.Type == "support_request.resolved");
+        Assert.Single(scope.Db.OutboxMessages, m => m.DedupeKey == $"support-resolved:{created.Id}");
     }
 
     [Fact]

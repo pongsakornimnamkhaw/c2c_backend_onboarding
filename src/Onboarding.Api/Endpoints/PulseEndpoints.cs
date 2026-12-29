@@ -20,8 +20,8 @@ public static class PulseEndpoints
 
         var hr = app.MapGroup("/api/hr/pulse").RequireSignedIn();
 
-        hr.MapGet("/", async (PulseMoment? moment, PulseService pulse, CancellationToken ct) =>
-            Results.Ok(await pulse.ListForHrAsync(moment, ct)));
+        hr.MapGet("/", async (string? moment, PulseService pulse, CancellationToken ct) =>
+            Results.Ok(await pulse.ListForHrAsync(QueryEnum.Parse<PulseMoment>("moment", moment), ct)));
 
         return app;
     }

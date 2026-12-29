@@ -131,4 +131,22 @@ public class AssistantAiTests
         Assert.Equal("unknown", fallbackRes.Kind);
         Assert.Equal("none", fallbackRes.Source);
     }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{\"choices\":[{\"message\":{\"content\":\"[1]\"}}]}")]
+    [InlineData("{\"choices\":[{\"message\":{\"content\":5}}]}")]
+    public async Task Matcher_falls_back_to_null_on_an_unexpected_response_shape(string body)
+    {
+        var handler = new StubHttpHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        }));
+        var matcher = new OpenAiCompatibleFaqMatcher(
+            new HttpClient(handler),
+            Options.Create(new AssistantAiOptions { Enabled = true }),
+            NullLogger<OpenAiCompatibleFaqMatcher>.Instance);
+
+        Assert.Null(await matcher.PickFaqIdAsync("ทดสอบ", [new FaqCandidate(1, "Q", "k")]));
+    }
 }

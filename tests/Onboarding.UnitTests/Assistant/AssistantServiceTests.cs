@@ -165,4 +165,25 @@ public class AssistantServiceTests
 
         await Assert.ThrowsAsync<ValidationException>(() => service.AskAsync("   "));
     }
+
+    [Fact]
+    public async Task Ask_about_a_bank_account_does_not_answer_with_the_email_account_task()
+    {
+        var (scope, service, _, _) = Setup();
+        using var _ = scope;
+
+        var res = await service.AskAsync("เปลี่ยนบัญชีธนาคารรับเงินเดือนยังไง");
+
+        Assert.Equal("unknown", res.Kind);
+    }
+
+    [Fact]
+    public async Task Unknown_english_word_containing_it_is_not_sent_to_the_it_team()
+    {
+        var (scope, service, itTeam, hrTeam) = Setup();
+        using var _ = scope;
+
+        Assert.Equal(hrTeam.Id, (await service.AskAsync("visit policy")).SuggestedTeamId);
+        Assert.Equal(itTeam.Id, (await service.AskAsync("ติดต่อ IT ที่ไหน")).SuggestedTeamId);
+    }
 }
