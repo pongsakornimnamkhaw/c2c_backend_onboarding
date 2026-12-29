@@ -75,6 +75,7 @@ app.MapOutboxEndpoints();
 app.MapPlansEndpoints();
 app.MapProbationEndpoints();
 app.MapProgressEndpoints();
+app.MapPulseEndpoints();
 app.MapSupportRequestsEndpoints();
 app.MapTasksEndpoints();
 app.MapTeamsEndpoints();

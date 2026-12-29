@@ -9,6 +9,7 @@ using Onboarding.Application.Notifications;
 using Onboarding.Application.Outbox;
 using Onboarding.Application.Plans;
 using Onboarding.Application.Probation;
+using Onboarding.Application.Pulse;
 using Onboarding.Application.Security;
 using Onboarding.Application.Support;
 using Onboarding.Application.Tasks;
@@ -40,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<PlanTaskEditor>();
         services.AddScoped<ProbationService>();
         services.AddScoped<ProgressReviewService>();
+        services.AddScoped<PulseService>();
         services.AddScoped<ScopeAuthorizer>();
         services.AddScoped<SsoAccountLinker>();
         services.AddScoped<SupportRequestService>();
