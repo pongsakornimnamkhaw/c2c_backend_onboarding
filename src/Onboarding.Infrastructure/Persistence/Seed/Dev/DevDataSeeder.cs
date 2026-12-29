@@ -22,6 +22,7 @@ internal static class DevDataSeeder
     {
         SeedStaff(db);
         SeedFirstDayInfo(db);
+        SeedBenefitRules(db);
 
         SeedNewHire(db, "HQ", new NewHire
         {
@@ -201,6 +202,30 @@ internal static class DevDataSeeder
             DressCode = "ชุดสุภาพ (Smart Casual)",
             ContactNote = "ติดต่อฝ่าย HR ที่เคาน์เตอร์ชั้น 12",
         });
+        db.SaveChanges();
+    }
+
+    /// <summary>สวัสดิการตัวอย่างของพนักงานประจำ (ข้อมูลจำลอง ไม่ใช่นโยบายบริษัท) — ใส่เฉพาะเมื่อยังไม่มีกฎใด ๆ ไม่ทับของที่ตั้งไว้</summary>
+    private static void SeedBenefitRules(DbContext db)
+    {
+        var rules = db.Set<BenefitRule>();
+        if (rules.Any()) return;
+
+        // ชื่อและจำนวนวันตรงกับข้อมูลจำลองของหน้าเว็บ
+        (string Name, int EligibleAfterDays, string Description)[] samples =
+        [
+            ("ประกันสังคม", 0, "Payroll ลงทะเบียนให้ภายในเดือนแรก"),
+            ("ประกันสุขภาพกลุ่ม", 0, "ค่ารักษาผู้ป่วยในและผู้ป่วยนอก"),
+            ("ลาพักร้อน", 119, "เริ่มสะสมสิทธิ์หลังผ่านทดลองงาน"),
+            ("กองทุนสำรองเลี้ยงชีพ", 119, "บริษัทสมทบตามอายุงาน"),
+        ];
+        rules.AddRange(samples.Select(s => new BenefitRule
+        {
+            Name = s.Name,
+            EmploymentType = EmploymentType.Permanent,
+            EligibleAfterDays = s.EligibleAfterDays,
+            Description = $"ข้อมูลจำลอง · {s.Description}",
+        }));
         db.SaveChanges();
     }
 
