@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auditing;
@@ -121,17 +122,23 @@ public sealed class HandoverService(
         return task;
     }
 
-    /// <summary>น้องใหม่รายงานตัว — กดซ้ำได้เวลาเดิม</summary>
+    /// <summary>น้องใหม่รายงานตัวได้ตั้งแต่วันเริ่มงานตามเวลาไทย — กดซ้ำได้เวลาเดิม</summary>
     public async Task<DateTimeOffset> CheckInAsync(CancellationToken ct = default)
     {
         var hireId = await identity.RequireAsync(ct);
         var plan = await db.OnboardingPlans
+            .Include(p => p.NewHire)
             .Where(p => p.NewHireId == hireId && p.Status != PlanStatus.Completed && p.Status != PlanStatus.Cancelled)
             .FirstOrDefaultAsync(ct)
             ?? throw new ConflictException("ไม่มีแผนที่กำลังดำเนินการสำหรับรายงานตัว");
 
         if (plan.CheckedInAt is null)
         {
+            var startDate = plan.NewHire.StartDate;
+            if (BangkokTime.Today(time) < startDate)
+                throw new ConflictException(
+                    $"ยังไม่ถึงวันเริ่มงาน รายงานตัวได้ตั้งแต่วันที่ {startDate.ToString("d MMM yyyy", CultureInfo.GetCultureInfo("th-TH"))}");
+
             plan.CheckedInAt = time.GetUtcNow();
             audit.Record("checked_in", "onboarding_plans", plan.Id);
             await db.SaveChangesAsync(ct);

@@ -122,6 +122,40 @@ public class AssistantPrivacyTests
         Assert.Equal(0, ai.Calls);
     }
 
+    [Theory]
+    [InlineData("อีเมลบริษัทเปิดให้หรือยัง", "เปิดบัญชีอีเมลบริษัท")]
+    [InlineData("บัญชีของฉันเปิดหรือยัง", "เปิดบัญชีอีเมลบริษัท")]
+    [InlineData("โน้ตบุ๊กได้เมื่อไหร่", "รับโน้ตบุ๊กและอุปกรณ์")]
+    [InlineData("ตอนนี้มีงานค้างอะไรบ้าง", "เปิดบัญชีอีเมลบริษัท", "รับโน้ตบุ๊กและอุปกรณ์", "อัปโหลดสมุดบัญชี")]
+    public async Task Ask_status_question_lists_only_the_related_tasks(string question, params string[] expected)
+    {
+        using var scope = new TestDbScope();
+        var (service, _) = Setup(scope);
+        var plan = scope.Db.OnboardingPlans.Single();
+        plan.Tasks.Add(new PlanTask { TaskCode = "DOC_BANK_BOOK", Title = "อัปโหลดสมุดบัญชี", AssigneeType = AssigneeType.NewHire, DueDate = new DateOnly(2027, 1, 4) });
+        plan.Tasks.Add(new PlanTask { TaskCode = "IT_NOTEBOOK", Title = "รับโน้ตบุ๊กและอุปกรณ์", AssigneeType = AssigneeType.NewHire, DueDate = new DateOnly(2027, 1, 4) });
+        scope.Db.SaveChanges();
+
+        var res = await service.AskAsync(question);
+
+        Assert.Equal("my_plan", res.Source);
+        Assert.Equal(expected.Order(), plan.Tasks.Select(t => t.Title).Where(res.Text.Contains).Order());
+    }
+
+    [Theory]
+    [InlineData("ส่งสมุดบัญชีที่ไหน")]
+    [InlineData("เงินเดือนเข้าบัญชีวันไหน")]
+    public async Task Ask_bank_question_does_not_list_account_tasks(string question)
+    {
+        using var scope = new TestDbScope();
+        var (service, _) = Setup(scope);
+        scope.Db.OnboardingPlans.Single().Tasks.Add(
+            new PlanTask { TaskCode = "DOC_BANK_BOOK", Title = "อัปโหลดสมุดบัญชี", AssigneeType = AssigneeType.NewHire, DueDate = new DateOnly(2027, 1, 4) });
+        scope.Db.SaveChanges();
+
+        Assert.Equal("faq_ai", (await service.AskAsync(question)).Source);
+    }
+
     private static (AssistantService Service, RecordingAi Ai) Setup(TestDbScope scope)
     {
         var team = new Team { Code = "HR", Name = "ฝ่ายบุคคล" };

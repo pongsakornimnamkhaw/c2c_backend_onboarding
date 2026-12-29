@@ -29,7 +29,7 @@ session ของน้องใหม่เรียกได้เฉพาะ
 | `GET /api/auth/me` · `POST /api/auth/logout` | ล็อกอินแล้ว | บทบาท: `hrScopes`, `teams`, `isManager`, `isBuddy`, `newHireId` |
 | `POST /api/me/pdpa-accept` | น้องใหม่ | ต้องทำก่อนอัปโหลดเอกสาร |
 | `GET /api/me/plan` · `GET /api/me/benefits` | น้องใหม่ | |
-| `POST /api/me/check-in` | น้องใหม่ | ต้องรายงานตัวก่อนรับของ |
+| `POST /api/me/check-in` | น้องใหม่ | ต้องรายงานตัวก่อนรับของ · ก่อนวันเริ่มงาน (เวลาไทย) ได้ `409` |
 | `POST /api/me/documents` | น้องใหม่ | multipart `taskId`, `file` (pdf/jpg/png ≤ 10 MB) |
 | `POST /api/me/tasks/{id}/receive` · `report-issue` | น้องใหม่เจ้าของงาน | `report-issue`: `{ reason }` |
 | `GET /api/tasks?scope=mine\|team&status=&dueBefore=` | ผู้รับงาน | |

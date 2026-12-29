@@ -66,9 +66,7 @@ public sealed class AssistantService(
         var bestFaq = FindBestFaq(faqs, normalized);
 
         // 1) คำถามเกี่ยวกับสถานะงาน/บัญชี/อุปกรณ์ -> ดึงงานจริงจากแผน (และรวมขั้นตอนจาก FAQ ถ้ามี)
-        var taskText = ContainsAny(normalized, MoneyKeywords)
-            ? normalized.Replace("บัญชี", "", StringComparison.Ordinal)
-            : normalized;
+        var taskText = WithoutBankAccount(normalized);
         var forgotWithoutFaq = bestFaq is null && ContainsAny(normalized, ForgotKeywords);
         if (plan is not null && !forgotWithoutFaq && ContainsAny(taskText, TaskKeywords))
         {
@@ -259,7 +257,8 @@ public sealed class AssistantService(
         var matched = new List<PlanTask>();
         foreach (var task in tasks)
         {
-            var titleLower = task.Title.ToLowerInvariant();
+            // งาน "อัปโหลดสมุดบัญชี" เป็นเรื่องบัญชีธนาคาร ต้องไม่ติดมากับคำถามเรื่องอีเมลหรือบัญชีผู้ใช้
+            var titleLower = WithoutBankAccount(task.Title.ToLowerInvariant());
             var codeLower = task.TaskCode.ToLowerInvariant();
             var hit = TaskKeywords.Any(kw =>
                 normalizedQuestion.Contains(kw, StringComparison.Ordinal)
@@ -295,6 +294,10 @@ public sealed class AssistantService(
             return await FindTeamIdByCodeAsync("SAFETY", ct);
         return await FindTeamIdByCodeAsync("HR", ct);
     }
+
+    /// <summary>ตัดคำว่า "บัญชี" ออกเมื่อข้อความพูดถึงบัญชีธนาคาร</summary>
+    private static string WithoutBankAccount(string text)
+        => ContainsAny(text, MoneyKeywords) ? text.Replace("บัญชี", "", StringComparison.Ordinal) : text;
 
     private static bool ContainsAny(string text, IReadOnlyList<string> terms)
         => terms.Any(t => text.Contains(t, StringComparison.Ordinal));

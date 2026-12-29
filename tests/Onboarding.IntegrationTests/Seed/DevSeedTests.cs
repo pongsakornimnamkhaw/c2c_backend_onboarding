@@ -19,6 +19,7 @@ public class DevSeedTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         Assert.False(await db.NewHires.AnyAsync());
         Assert.False(await db.UserRoles.AnyAsync());
         Assert.False(await db.TeamMembers.AnyAsync());
+        Assert.False(await db.BenefitRules.AnyAsync());
     }
 
     [Fact]
@@ -59,6 +60,19 @@ public class DevSeedTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         Assert.Equal(3, await db.UserRoles.CountAsync());
         Assert.Contains(await db.UserRoles.ToListAsync(), r => r.Role == Roles.Hr && r.ScopeId == "SITE-A");
         Assert.Equal(1, await db.FirstDayInfos.CountAsync());
+
+        var benefits = await db.BenefitRules.ToListAsync();
+        Assert.Equal(4, benefits.Count);
+        Assert.Contains(benefits, b => b.Name.Contains("ประกัน"));
+        Assert.All(benefits, b => Assert.StartsWith("ข้อมูลจำลอง", b.Description));
+
+        // มีกฎที่ HR ตั้งไว้แล้ว: รันซ้ำต้องไม่ทับและไม่เติม
+        db.BenefitRules.RemoveRange(benefits);
+        db.BenefitRules.Add(new BenefitRule { Name = "ประกันสุขภาพกลุ่ม", EligibleAfterDays = 30, Description = "HR แก้ไว้" });
+        await db.SaveChangesAsync();
+        await scope.MigrateAsync();
+        var kept = Assert.Single(await db.BenefitRules.AsNoTracking().ToListAsync());
+        Assert.Equal((30, "HR แก้ไว้"), (kept.EligibleAfterDays, kept.Description));
     }
 
     [Theory]
