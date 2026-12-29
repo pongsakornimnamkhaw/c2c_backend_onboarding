@@ -10,7 +10,7 @@ namespace Onboarding.Infrastructure.Assistant;
 
 /// <summary>
 /// เรียก endpoint แบบ OpenAI-compatible (/chat/completions) เพื่อให้ AI เลือก faqId จากรายการที่ HR อนุมัติแล้วเท่านั้น
-/// กติกา: ส่งเฉพาะคำถามกับรายการ FAQ ห้ามส่งข้อมูลพนักงาน · ปิดไว้หรือเรียกไม่สำเร็จให้คืน null เพื่อ fallback กลับ A3 ทันที
+/// กติกา: ส่งเฉพาะคำถามกับรายการ FAQ และปิดบังข้อมูลส่วนบุคคลในคำถามก่อนส่งเสมอ · ปิดไว้หรือเรียกไม่สำเร็จให้คืน null เพื่อ fallback กลับ A3 ทันที
 /// </summary>
 public sealed class OpenAiCompatibleFaqMatcher(
     HttpClient http,
@@ -50,7 +50,7 @@ public sealed class OpenAiCompatibleFaqMatcher(
         var endpoint = $"{opts.BaseUrl.TrimEnd('/')}/chat/completions";
         var userPayload = JsonSerializer.Serialize(new
         {
-            question = question.Trim(),
+            question = AiQuestionRedactor.Redact(question.Trim()),
             faqs = faqs.Select(f => new { id = f.Id, question = f.Question, keywords = f.Keywords }),
         }, ThaiJsonOptions);
 

@@ -31,8 +31,12 @@ public sealed class AssistantService(
 
     // ตัด "วันลา"/"วันหยุด" ออกเพื่อให้คำถามนโยบายการลาวิ่งเข้าคลัง FAQ ของ HR แทนที่จะไปดึงกฎประกันสุขภาพ
     private static readonly string[] BenefitKeywords = ["สวัสดิการ", "ประกัน", "กองทุน", "สิทธิประโยชน์", "benefit"];
-    private static readonly string[] FirstDayKeywords = ["วันแรก", "แต่งกาย", "ชุดทำงาน", "กี่โมง", "สถานที่รายงานตัว", "รายงานตัว", "dress"];
+    private static readonly string[] FirstDayKeywords = ["วันแรก", "แต่งกาย", "ชุดทำงาน", "เริ่มงานกี่โมง", "เข้างานกี่โมง", "ต้องมากี่โมง", "ต้องไปกี่โมง", "ถึงกี่โมง", "สถานที่รายงานตัว", "รายงานตัว", "dress"];
     private static readonly string[] TaskKeywords = ["อีเมล", "email", "บัญชี", "โน้ตบุ๊ก", "โน๊ตบุ๊ค", "คอม", "อุปกรณ์", "laptop", "งานค้าง", "สถานะงาน", "บัตรพนักงาน", "face scan", "จอดรถ"];
+    // "บัญชี" ในคำถามเรื่องเงินคือบัญชีธนาคาร ไม่ใช่บัญชีผู้ใช้ในระบบ
+    private static readonly string[] MoneyKeywords = ["ธนาคาร", "เงิน", "ตังค์", "ตัง", "โอน", "ค่าจ้าง", "เลขบัญชี", "สมุดบัญชี", "ฝ่ายบัญชี", "แผนกบัญชี"];
+    // ลืมรหัสผ่านต้องได้วิธีแก้ ไม่ใช่สถานะงานเปิดบัญชี
+    private static readonly string[] ForgotKeywords = ["ลืม", "จำ pass", "จำpass", "จำพาส", "จำรหัส", "รีเซ็ต", "reset"];
 
     public async Task<AskAssistantResponse> AskAsync(string? question, CancellationToken ct = default)
     {
@@ -62,9 +66,11 @@ public sealed class AssistantService(
         var bestFaq = FindBestFaq(faqs, normalized);
 
         // 1) คำถามเกี่ยวกับสถานะงาน/บัญชี/อุปกรณ์ -> ดึงงานจริงจากแผน (และรวมขั้นตอนจาก FAQ ถ้ามี)
-        // "บัญชีธนาคาร" ไม่ใช่บัญชีผู้ใช้ในระบบ ห้ามตอบด้วยสถานะงานอีเมล
-        var taskText = normalized.Replace("บัญชีธนาคาร", "", StringComparison.Ordinal);
-        if (plan is not null && ContainsAny(taskText, TaskKeywords))
+        var taskText = ContainsAny(normalized, MoneyKeywords)
+            ? normalized.Replace("บัญชี", "", StringComparison.Ordinal)
+            : normalized;
+        var forgotWithoutFaq = bestFaq is null && ContainsAny(normalized, ForgotKeywords);
+        if (plan is not null && !forgotWithoutFaq && ContainsAny(taskText, TaskKeywords))
         {
             var matchedTasks = MatchPlanTasks(plan.Tasks, taskText);
             if (matchedTasks.Count > 0)
@@ -159,10 +165,11 @@ public sealed class AssistantService(
                 bestFaq.IsSampleData);
         }
 
-        if (aiMatcher is not null && faqs.Count > 0)
+        // คำถามที่มีชื่อหรือรหัสของผู้ถามเอง ห้ามส่งออกไปหา AI
+        if (aiMatcher is not null && faqs.Count > 0 && !await MentionsAskerAsync(hireId, trimmed, ct))
         {
             var candidates = faqs.Select(f => new FaqCandidate(f.Id, f.Question, f.Keywords)).ToList();
-            var aiPickedId = await aiMatcher.PickFaqIdAsync(question.Trim(), candidates, ct);
+            var aiPickedId = await aiMatcher.PickFaqIdAsync(trimmed, candidates, ct);
             var aiFaq = aiPickedId is { } id ? faqs.FirstOrDefault(f => f.Id == id) : null;
             if (aiFaq is not null)
             {
@@ -182,6 +189,28 @@ public sealed class AssistantService(
             "ขออภัย ยังไม่พบคำตอบที่ยืนยันแล้วสำหรับคำถามนี้ คุณสามารถส่งเรื่องให้ฝ่ายที่เกี่ยวข้องช่วยตรวจสอบได้",
             "none",
             hintedTeamId);
+    }
+
+    private async Task<bool> MentionsAskerAsync(int hireId, string question, CancellationToken ct)
+    {
+        var me = await db.NewHires.AsNoTracking()
+            .Where(h => h.Id == hireId)
+            .Select(h => new { h.FirstNameTh, h.LastNameTh, h.FirstNameEn, h.LastNameEn, h.ManpowerEmployeeId })
+            .FirstAsync(ct);
+
+        // ยอมข้าม AI เกินดีกว่าส่งชื่อออกไป เช่นชื่อไทยสั้น ๆ ที่ไปตรงกับส่วนหนึ่งของคำอื่น
+        return new[] { me.FirstNameTh, me.LastNameTh, me.FirstNameEn, me.LastNameEn, me.ManpowerEmployeeId }
+            .Any(name => !string.IsNullOrWhiteSpace(name) && ContainsName(question, name));
+    }
+
+    /// <summary>เทียบโดยยอมให้มีช่องว่างแทรก · ภาษาอังกฤษต้องตรงทั้งคำ ส่วนภาษาไทยไม่เว้นวรรคจึงตรงส่วนหนึ่งก็นับ</summary>
+    private static bool ContainsName(string question, string name)
+    {
+        var letters = name.Where(c => !char.IsWhiteSpace(c)).ToArray();
+        var pattern = string.Join(@"\s*", letters.Select(c => Regex.Escape(c.ToString())));
+        if (char.IsAsciiLetterOrDigit(letters[0])) pattern = "(?<![A-Za-z0-9])" + pattern;
+        if (char.IsAsciiLetterOrDigit(letters[^1])) pattern += "(?![A-Za-z0-9])";
+        return Regex.IsMatch(question, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private static FaqEntry? FindBestFaq(IReadOnlyList<FaqEntry> faqs, string normalizedQuestion)
