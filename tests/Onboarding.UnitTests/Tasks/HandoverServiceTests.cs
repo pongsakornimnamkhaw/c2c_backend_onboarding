@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Domain.Common;
 using Onboarding.Domain.Enums;
@@ -26,6 +27,44 @@ public class HandoverServiceTests
 
         await w.Handovers.CheckInAsync();
         await Assert.ThrowsAsync<ForbiddenException>(() => w.As(World.It).Handovers.ReceiveAsync(id));
+    }
+
+    [Theory]
+    [InlineData("2027-01-31T02:00:00Z")]   // เช้าวันก่อนเริ่มงาน
+    [InlineData("2027-01-31T16:59:59Z")]   // 23:59:59 น. ไทย ของวันก่อนเริ่มงาน
+    public async Task CheckInAsync_beforeStartDate_isRefusedWithTheDate(string now)
+    {
+        using var w = new World(DateTimeOffset.Parse(now, CultureInfo.InvariantCulture));
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => w.AsNewHire().Handovers.CheckInAsync());
+
+        Assert.Contains("1 ก.พ. 2570", ex.Message);
+        Assert.Null(w.Plan.CheckedInAt);
+    }
+
+    [Theory]
+    [InlineData("2027-01-31T17:00:00Z")]   // 00:00 น. ไทย ของวันเริ่มงาน แต่ UTC ยังเป็นวันก่อนหน้า
+    [InlineData("2027-02-01T10:00:00Z")]
+    [InlineData("2027-02-03T02:00:00Z")]
+    public async Task CheckInAsync_onOrAfterStartDate_isAccepted(string now)
+    {
+        var at = DateTimeOffset.Parse(now, CultureInfo.InvariantCulture);
+        using var w = new World(at);
+
+        Assert.Equal(at, await w.AsNewHire().Handovers.CheckInAsync());
+    }
+
+    [Fact]
+    public async Task CheckInAsync_afterStartDateMoved_usesTheNewDate()
+    {
+        using var w = new World();
+        w.Hire.StartDate = World.Start.AddDays(2);
+        await w.Db.SaveChangesAsync();
+        await Assert.ThrowsAsync<ConflictException>(() => w.AsNewHire().Handovers.CheckInAsync());
+
+        w.Hire.StartDate = World.Start;
+        await w.Db.SaveChangesAsync();
+        Assert.Equal(w.Time.GetUtcNow(), await w.AsNewHire().Handovers.CheckInAsync());
     }
 
     [Fact]

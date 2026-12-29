@@ -29,6 +29,19 @@ public class DevBApiTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     }
 
     [Fact]
+    public async Task Check_in_before_the_start_date_returns_a_409_problem()
+    {
+        await using var app = await ApiFactory.CreateAsync(postgres);
+        app.Time.AdjustTime(new DateTimeOffset(2027, 1, 31, 2, 0, 0, TimeSpan.Zero));
+        var me = await app.SignInNewHireAsync();
+
+        var response = await me.PostAsync("/api/me/check-in", NoBody);
+
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("1 ก.พ. 2570", (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task T03_T04_handover_from_check_in_to_single_receipt()
     {
         await using var app = await ApiFactory.CreateAsync(postgres);
