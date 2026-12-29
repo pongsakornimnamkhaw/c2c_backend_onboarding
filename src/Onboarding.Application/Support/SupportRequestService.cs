@@ -70,14 +70,25 @@ public sealed class SupportRequestService(
             .ToListAsync(ct);
     }
 
+    public const int MaxTopicLength = 200;
+    public const int MaxDetailLength = 2000;
+    public const int MaxNoteLength = 2000;
+
     public async Task<SupportRequestDto> CreateAsync(CreateSupportRequest req, CancellationToken ct = default)
     {
         if (req.TeamId <= 0)
             throw Invalid.Field("teamId", "กรุณาเลือกฝ่ายที่ต้องการขอความช่วยเหลือ");
-        if (string.IsNullOrWhiteSpace(req.Topic))
+
+        var topic = (req.Topic ?? "").Trim();
+        var detail = (req.Detail ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(topic))
             throw Invalid.Field("topic", "กรุณาระบุหัวข้อเรื่อง");
-        if (string.IsNullOrWhiteSpace(req.Detail))
+        if (topic.Length > MaxTopicLength)
+            throw Invalid.Field("topic", $"หัวข้อต้องไม่เกิน {MaxTopicLength} ตัวอักษร");
+        if (string.IsNullOrWhiteSpace(detail))
             throw Invalid.Field("detail", "กรุณาระบุรายละเอียดของปัญหา");
+        if (detail.Length > MaxDetailLength)
+            throw Invalid.Field("detail", $"รายละเอียดต้องไม่เกิน {MaxDetailLength} ตัวอักษร");
 
         var hireId = await identity.RequireAsync(ct);
 
@@ -98,8 +109,8 @@ public sealed class SupportRequestService(
             NewHireId = hireId,
             PlanId = plan.Id,
             TeamId = team.Id,
-            Topic = req.Topic.Trim(),
-            Detail = req.Detail.Trim(),
+            Topic = topic,
+            Detail = detail,
             Status = SupportRequestStatus.Open,
             CreatedAt = now,
         };
@@ -113,7 +124,7 @@ public sealed class SupportRequestService(
 
         var body = $"<p>{Encode(plan.NewHire.FirstNameTh)} {Encode(plan.NewHire.LastNameTh)} ขอความช่วยเหลือเรื่อง \"{Encode(entity.Topic)}\"</p>"
             + $"<p>{Encode(entity.Detail)}</p>";
-        foreach (var to in teamEmails)
+        foreach (var to in teamEmails.Distinct(StringComparer.OrdinalIgnoreCase))
             await outbox.EnqueueAsync(OutboxTypes.Email, Payload(to, "มีเรื่องขอความช่วยเหลือใหม่", body), ct: ct);
 
         await db.SaveChangesAsync(ct);
@@ -188,8 +199,11 @@ public sealed class SupportRequestService(
 
     public async Task<SupportRequestDto> ResolveAsync(int id, ResolveSupportRequest req, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(req.Note))
+        var note = (req.Note ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(note))
             throw Invalid.Field("note", "กรุณาระบุคำตอบหรือแนวทางแก้ไขก่อนปิดเรื่อง");
+        if (note.Length > MaxNoteLength)
+            throw Invalid.Field("note", $"คำตอบต้องไม่เกิน {MaxNoteLength} ตัวอักษร");
 
         var email = auth.RequireAuthenticatedEmail();
         var myTeamIds = await RequireMyTeamIdsAsync(ct);
@@ -200,7 +214,7 @@ public sealed class SupportRequestService(
             .FirstOrDefaultAsync(r => r.Id == id && myTeamIds.Contains(r.TeamId), ct)
             ?? throw new ForbiddenException("ไม่มีสิทธิ์จัดการเรื่องขอความช่วยเหลือนี้");
 
-        entity.Resolve(email, req.Note, time.GetUtcNow());
+        entity.Resolve(email, note, time.GetUtcNow());
 
         var employeeEmail = entity.NewHire.CompanyEmail ?? entity.NewHire.PersonalEmail;
         if (!string.IsNullOrWhiteSpace(employeeEmail))

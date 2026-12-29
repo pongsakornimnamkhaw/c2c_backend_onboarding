@@ -126,12 +126,26 @@ public sealed class FaqService(IOnboardingDbContext db, ScopeAuthorizer auth, IC
         await db.SaveChangesAsync(ct);
     }
 
+    public const int MaxQuestionLength = 500;
+    public const int MaxAnswerLength = 4000;
+    public const int MaxKeywordsLength = 500;
+
     private static void Validate(FaqRequest req)
     {
-        if (string.IsNullOrWhiteSpace(req.Question))
+        var q = req.Question?.Trim();
+        var a = req.Answer?.Trim();
+        var kw = (req.Keywords ?? "").Trim();
+
+        if (string.IsNullOrWhiteSpace(q))
             throw Invalid.Field("question", "กรุณาระบุคำถาม");
-        if (string.IsNullOrWhiteSpace(req.Answer))
+        if (q.Length > MaxQuestionLength)
+            throw Invalid.Field("question", $"คำถามต้องไม่เกิน {MaxQuestionLength} ตัวอักษร");
+        if (string.IsNullOrWhiteSpace(a))
             throw Invalid.Field("answer", "กรุณาระบุคำตอบ");
+        if (a.Length > MaxAnswerLength)
+            throw Invalid.Field("answer", $"คำตอบต้องไม่เกิน {MaxAnswerLength} ตัวอักษร");
+        if (kw.Length > MaxKeywordsLength)
+            throw Invalid.Field("keywords", $"คำสำคัญต้องไม่เกิน {MaxKeywordsLength} ตัวอักษร");
     }
 
     private static FaqDto ToDto(FaqEntry e, Team? team)
