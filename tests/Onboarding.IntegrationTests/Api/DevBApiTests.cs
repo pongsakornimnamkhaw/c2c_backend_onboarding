@@ -133,7 +133,7 @@ public class DevBApiTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         Assert.False(await app.QueryAsync(db => db.OutboxMessages.AnyAsync(m => m.Type == "manpower_probation_result")));
 
         var summary = await hr.GetAsync("/api/hr/dashboard").ReadJsonAsync();
-        Assert.Equal(2, summary.GetProperty("totalNewHires").GetInt32());
+        Assert.Equal(3, summary.GetProperty("totalNewHires").GetInt32());
         var list = await hr.GetAsync("/api/hr/new-hires").ReadJsonAsync();
         var first = list.EnumerateArray().First();
         Assert.Contains(first.GetProperty("readiness").GetString(), new[] { "ready", "preparing", "needs_attention" });

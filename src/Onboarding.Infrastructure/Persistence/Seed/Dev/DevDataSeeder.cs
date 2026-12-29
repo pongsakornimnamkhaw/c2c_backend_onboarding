@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Plans;
 using Onboarding.Domain.Entities;
@@ -12,6 +13,10 @@ namespace Onboarding.Infrastructure.Persistence.Seed.Dev;
 internal static class DevDataSeeder
 {
     private static readonly DateOnly StartDate = new(2027, 2, 1);   // วันตัวอย่างในสเปกหัวข้อ 10.3
+
+    /// <summary>เริ่มงานก่อนวันนำเสนอราว 110 วัน จึงมีผลรอบ 45/90 แล้วและรอตัดสินผล (ครบ 17 ม.ค. 2027)</summary>
+    private static readonly DateOnly ReviewedStartDate = new(2026, 9, 21);
+    private const string ReviewedEmployeeId = "DEMO-0003";
 
     public static void Seed(DbContext db)
     {
@@ -54,6 +59,88 @@ internal static class DevDataSeeder
             plan.ManagerEmail = "vichai@example.com";
             plan.ManagerName = "วิชัย หัวหน้าไซต์";
         });
+
+        SeedReviewedHire(db);
+    }
+
+    /// <summary>ข้อมูลจำลอง: พนักงานที่ผ่านรอบ 45 และ 90 แล้ว ใช้สาธิตหน้าพัฒนาการ</summary>
+    private static void SeedReviewedHire(DbContext db)
+    {
+        if (db.Set<NewHire>().Any(n => n.ManpowerEmployeeId == ReviewedEmployeeId)) return;
+
+        SeedNewHire(db, "HQ", new NewHire
+        {
+            ManpowerEmployeeId = ReviewedEmployeeId,
+            FirstNameTh = "ฟ้า",
+            LastNameTh = "ก้าวหน้า",
+            PersonalEmail = "fah.demo@example.com",
+            CompanyEmail = "fah@example.com",
+            EmploymentType = EmploymentType.Permanent,
+            StartDate = ReviewedStartDate,
+            Department = "ฝ่ายจัดซื้อ",
+            Position = "เจ้าหน้าที่จัดซื้อ",
+            WorkLocation = "office",
+        }, plan =>
+        {
+            plan.ManagerEmail = "somchai@example.com";
+            plan.ManagerName = "สมชาย หัวหน้าทีม";
+            plan.BuddyEmail = "may@example.com";
+            plan.BuddyName = "เมย์ พี่เลี้ยง";
+            plan.CheckedInAt = At(ReviewedStartDate);
+
+            // งานก่อนช่วงทดลองงานจบแล้วทั้งหมด
+            foreach (var task in plan.Tasks.Where(t => t.Stage != OnboardingStage.Probation))
+                Finish(task, At(task.DueDate));
+
+            plan.Reviews =
+            [
+                Review(ReviewCheckpoint.Day45, ReviewerType.Manager, [3, 2, 4, 3],
+                    """
+                    [{"criterion":"การเรียนรู้และปรับตัว","action":"ฝึกออกใบสั่งซื้อในระบบด้วยตัวเองสัปดาห์ละ 5 ใบ","helper":"เมย์ พี่เลี้ยง"}]
+                    """),
+                Review(ReviewCheckpoint.Day45, ReviewerType.Self, [3, 3, 4, 4]),
+                Review(ReviewCheckpoint.Day90, ReviewerType.Manager, [4, 4, 4, 3]),
+                Review(ReviewCheckpoint.Day90, ReviewerType.Self, [4, 4, 4, 4]),
+            ];
+        });
+    }
+
+    private static DateTimeOffset At(DateOnly date) => new(date.ToDateTime(new TimeOnly(2, 0)), TimeSpan.Zero);   // 09:00 ไทย
+
+    private static void Finish(PlanTask task, DateTimeOffset at)
+    {
+        task.Start();
+        if (task.RequiresHandover)
+        {
+            task.MarkReadyForPickup();
+            task.Receive("fah@example.com", at);
+        }
+        else
+        {
+            task.Complete("demo-seed", at);
+        }
+    }
+
+    private static ProgressReview Review(ReviewCheckpoint checkpoint, ReviewerType by, int[] scores, string focus = "[]")
+    {
+        // ชื่อหัวข้อตรงกับที่หน้าเว็บใช้
+        string[] names = ["คุณภาพของงาน", "การเรียนรู้และปรับตัว", "การทำงานร่วมกับทีม", "ความรับผิดชอบและวินัย"];
+        var criteria = names.Select((name, i) => new
+        {
+            name,
+            score = scores[i],
+            evidence = by == ReviewerType.Manager ? "ข้อมูลจำลองสำหรับสาธิต" : null,
+        });
+        var day = checkpoint == ReviewCheckpoint.Day45 ? 45 : 90;
+        return new ProgressReview
+        {
+            Checkpoint = checkpoint,
+            Reviewer = by,
+            Criteria = JsonSerializer.Serialize(criteria),
+            Focus = focus,
+            SubmittedBy = by == ReviewerType.Manager ? "somchai@example.com" : "fah@example.com",
+            SubmittedAt = At(ReviewedStartDate.AddDays(day - 1)),
+        };
     }
 
     private static void SeedStaff(DbContext db)
@@ -66,6 +153,8 @@ internal static class DevDataSeeder
                 members.Add(new TeamMember { TeamId = team.Id, EmployeeEmail = email });
         }
 
+        SeedTeamContacts(db);
+
         const string HrEmail = "hr.demo@example.com";
         var roles = db.Set<UserRole>();
         foreach (var (role, scope) in new[] { (Roles.Hr, "HQ"), (Roles.Hr, "SITE-A"), (Roles.TemplateAdmin, "HQ") })
@@ -74,6 +163,27 @@ internal static class DevDataSeeder
                 roles.Add(new UserRole { EmployeeEmail = HrEmail, Role = role, ScopeId = scope });
         }
         db.SaveChanges();
+    }
+
+    /// <summary>ผู้ติดต่อของแต่ละฝ่าย (ข้อมูลจำลอง) — ใส่เฉพาะฝ่ายที่ยังว่าง ไม่ทับค่าที่แก้ไว้</summary>
+    private static void SeedTeamContacts(DbContext db)
+    {
+        (string Code, string Name, string Note)[] contacts =
+        [
+            ("HR", "มิน ใจงาม", "HR ต่อ 101 (ข้อมูลจำลอง)"),
+            ("IT", "สมพงษ์ รักดี", "IT Helpdesk ต่อ 401 (ข้อมูลจำลอง)"),
+            ("ADMIN", "วิไล ศรีงาม", "ธุรการ ต่อ 120 (ข้อมูลจำลอง)"),
+            ("PAYROLL", "ศิริพร มั่นคง", "Payroll ต่อ 230 (ข้อมูลจำลอง)"),
+            ("SAFETY", "ประเสริฐ ปลอดภัย", "จป. ต่อ 140 (ข้อมูลจำลอง)"),
+            ("TRAINING", "นภา ใฝ่รู้", "ฝ่ายฝึกอบรม ต่อ 150 (ข้อมูลจำลอง)"),
+        ];
+        foreach (var team in db.Set<Team>().Where(t => t.ContactName == null).ToList())
+        {
+            var contact = contacts.FirstOrDefault(c => c.Code == team.Code);
+            if (contact.Code is null) continue;
+            team.ContactName = contact.Name;
+            team.ContactNote = contact.Note;
+        }
     }
 
     private static void SeedFirstDayInfo(DbContext db)

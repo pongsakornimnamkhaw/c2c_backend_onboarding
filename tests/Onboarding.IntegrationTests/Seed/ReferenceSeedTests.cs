@@ -41,8 +41,9 @@ public class ReferenceSeedTests(PostgresFixture postgres) : IClassFixture<Postgr
             .OrderBy(r => r.OffsetDays).ThenBy(r => r.Who, StringComparer.Ordinal);
         Assert.Equal(
         [
-            (-14, "HR", 1), (-14, "NewHire", 7), (-10, "Manager", 1), (-5, "ADMIN", 1), (-5, "IT", 2),
-            (-3, "ADMIN", 1), (-3, "PAYROLL", 1), (-1, "HR", 1), (0, "Buddy", 1), (0, "NewHire", 1), (0, "SAFETY", 1),
+            (-14, "HR", 1), (-14, "NewHire", 8), (-10, "Manager", 1), (-5, "ADMIN", 1), (-5, "IT", 2), (-5, "Manager", 1),
+            (-3, "ADMIN", 1), (-3, "Manager", 1), (-3, "PAYROLL", 1), (-1, "HR", 1),
+            (0, "ADMIN", 2), (0, "Buddy", 1), (0, "NewHire", 1), (0, "SAFETY", 1), (0, "TRAINING", 1),
             (7, "NewHire", 1), (14, "NewHire", 1), (21, "NewHire", 1), (28, "NewHire", 1),
             (29, "Manager", 1), (111, "System", 1), (118, "HR", 1),
         ], rows);
@@ -51,12 +52,13 @@ public class ReferenceSeedTests(PostgresFixture postgres) : IClassFixture<Postgr
             => [.. template.Tasks.Where(match).Select(t => t.TaskCode).Order(StringComparer.Ordinal)];
 
         Assert.Equal(["ACCOUNT_SSO", "EMPLOYEE_BADGE", "IT_NOTEBOOK", "PPE"], Codes(t => t.IsBlocking));
-        Assert.Equal(["BUDDY_SELECT", "BUDDY_WELCOME", "DAY30_FOLLOW_UP"], Codes(t => !t.IsMandatory));
+        Assert.Equal(["BUDDY_SELECT", "BUDDY_WELCOME", "DAY30_FOLLOW_UP", "PARKING"], Codes(t => !t.IsMandatory));
         Assert.Equal(["EMPLOYEE_BADGE", "IT_NOTEBOOK", "PPE"], Codes(t => t.RequiresHandover));
         Assert.Equal(["PPE", "SAFETY_TRAINING"], Codes(t => t.Rules.Any(r => r.WorkLocation == "site")));
         Assert.Equal(2, template.Tasks.Sum(t => t.Rules.Count));
         Assert.Equal(
-            ["bank_book", "education_certificate", "house_registration", "id_card", "medical_certificate", "photo", "tax_deduction"],
+            ["bank_book", "criminal_check_consent", "education_certificate", "house_registration", "id_card",
+                "medical_certificate", "photo", "tax_deduction"],
             template.Tasks.Where(t => t.RequiresUpload).Select(t => t.DocumentType!).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(template.Tasks, t => t.AllowManagerEdit);
     }

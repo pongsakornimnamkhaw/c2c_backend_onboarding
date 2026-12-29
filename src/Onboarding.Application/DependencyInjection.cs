@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<PlanRescheduler>();
         services.AddScoped<PlanTaskEditor>();
         services.AddScoped<ProbationService>();
+        services.AddScoped<ProgressReviewService>();
         services.AddScoped<ScopeAuthorizer>();
         services.AddScoped<SsoAccountLinker>();
         services.AddScoped<TaskAccess>();

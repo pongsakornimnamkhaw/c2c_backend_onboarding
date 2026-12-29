@@ -3,6 +3,7 @@ using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auditing;
 using Onboarding.Application.Plans;
 using Onboarding.Application.Security;
+using Onboarding.Application.Tasks;
 using Onboarding.Domain.Common;
 using Onboarding.Domain.Entities;
 
@@ -73,6 +74,13 @@ public static class PlansEndpoints
                         t.RequiresHandover,
                         t.RequiresUpload,
                         t.Status,
+                        Blocked = TaskSignals.Blocked(
+                            t.BlockedReason, t.BlockedWaitingTeam != null ? t.BlockedWaitingTeam.Name : null, t.BlockedAt),
+                        Contact = TaskSignals.Contact(
+                            t.AssigneeType,
+                            t.AssigneeTeam != null ? t.AssigneeTeam.ContactName : null,
+                            t.AssigneeTeam != null ? t.AssigneeTeam.ContactNote : null,
+                            p.ManagerName, p.ManagerEmail, p.BuddyName, p.BuddyEmail),
                     }).ToList(),
                 })
                 .FirstOrDefaultAsync(ct)

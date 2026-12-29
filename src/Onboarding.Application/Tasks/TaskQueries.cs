@@ -30,7 +30,9 @@ public sealed record TaskListItem(
     bool Overdue,
     PlanTaskStatus Status,
     EmployeeDto Employee,
-    HandoverDto? Handover);
+    HandoverDto? Handover,
+    BlockedDto? Blocked,
+    ContactDto? Contact);
 
 public sealed record HistoryEntry(DateTimeOffset At, string By, string Action, string? Note);
 
@@ -45,6 +47,7 @@ public sealed class TaskQueries(IOnboardingDbContext db, ICurrentUser user, NewH
     [
         "task_started", "task_completed", "task_skipped", "handover_scheduled", "handover_received", "issue_reported",
         "document_uploaded", "document_approved", "document_rejected", "plan_task_added", "plan_task_updated",
+        "task_blocked", "task_unblocked",
     ];
 
     public async Task<IReadOnlyList<TaskListItem>> ListAsync(string scope, PlanTaskStatus? status, DateOnly? dueBefore, CancellationToken ct = default)
@@ -60,6 +63,7 @@ public sealed class TaskQueries(IOnboardingDbContext db, ICurrentUser user, NewH
         var tasks = await query
             .Include(t => t.Plan).ThenInclude(p => p.NewHire)
             .Include(t => t.AssigneeTeam)
+            .Include(t => t.BlockedWaitingTeam)
             .Include(t => t.Handover)
             .OrderBy(t => t.DueDate).ThenBy(t => t.Id)
             .ToListAsync(ct);
@@ -76,6 +80,15 @@ public sealed class TaskQueries(IOnboardingDbContext db, ICurrentUser user, NewH
 
     public static HandoverDto? ToHandover(Handover? h)
         => h is null ? null : new(BangkokTime.Local(h.AppointmentAt), h.PickupLocation, h.IssueNote);
+
+    /// <summary>ต้อง Include BlockedWaitingTeam มาก่อน</summary>
+    public static BlockedDto? BlockedOf(PlanTask t)
+        => TaskSignals.Blocked(t.BlockedReason, t.BlockedWaitingTeam?.Name, t.BlockedAt);
+
+    /// <summary>ต้อง Include AssigneeTeam มาก่อน</summary>
+    public static ContactDto? ContactOf(PlanTask t, OnboardingPlan plan)
+        => TaskSignals.Contact(t.AssigneeType, t.AssigneeTeam?.ContactName, t.AssigneeTeam?.ContactNote,
+            plan.ManagerName, plan.ManagerEmail, plan.BuddyName, plan.BuddyEmail);
 
     public static async Task<ILookup<int, HistoryEntry>> HistoryAsync(
         IOnboardingDbContext db, IReadOnlyCollection<int> taskIds, CancellationToken ct = default)
@@ -130,5 +143,6 @@ public sealed class TaskQueries(IOnboardingDbContext db, ICurrentUser user, NewH
     private static TaskListItem ToListItem(PlanTask t, DateOnly today) => new(
         t.Id, t.PlanId, t.TaskCode, t.Title, t.Stage, TaskKind.Of(t.RequiresHandover, t.AssigneeType), t.AssigneeType,
         t.AssigneeTeam?.Code, t.AssigneeTeam?.Name, t.IsMandatory, t.IsBlocking, t.RequiresUpload, t.DueDate,
-        IsOpen(t.Status) && t.DueDate < today, t.Status, ToEmployee(t.Plan.NewHire), ToHandover(t.Handover));
+        IsOpen(t.Status) && t.DueDate < today, t.Status, ToEmployee(t.Plan.NewHire), ToHandover(t.Handover),
+        BlockedOf(t), ContactOf(t, t.Plan));
 }

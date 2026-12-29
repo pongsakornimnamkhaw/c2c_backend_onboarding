@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Plans;
 using Onboarding.Application.Probation;
@@ -11,6 +12,19 @@ public class ProbationServiceTests
 {
     private static readonly ProbationCriterion[] Four =
         [new("งาน", 4, null), new("ทีม", 4, null), new("วินัย", 5, null), new("เรียนรู้", 4, "ดี")];
+
+    [Fact]
+    public async Task Submit_withoutAScoreOnEveryCriterion_isRejected()
+    {
+        using var w = new World();
+        ProbationCriterion[] missing = [.. Four[..3], new("หัวข้อที่สี่", null, null)];
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() =>
+            w.As(World.Manager).Probation.SubmitAsync(w.Plan.Id, missing, ProbationResult.Pass, null, null));
+
+        Assert.Equal("criteria", error.Errors.Single().PropertyName);
+        Assert.Empty(w.Db.ProbationEvaluations);
+    }
 
     private static async Task<int> SubmitAsync(World w, ProbationResult result, int? extendDays = null)
         => (await w.As(World.Manager).Probation.SubmitAsync(w.Plan.Id, Four, result, extendDays, "ความเห็น")).Id;

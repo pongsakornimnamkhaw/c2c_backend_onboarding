@@ -22,6 +22,7 @@ public class ModelTests
     [InlineData("team_members")] [InlineData("benefit_rules")] [InlineData("first_day_info")]
     [InlineData("documents")] [InlineData("handovers")] [InlineData("probation_evaluations")]
     [InlineData("magic_link_tokens")] [InlineData("outbox_messages")] [InlineData("audit_logs")]
+    [InlineData("progress_reviews")]
     public void Creates_table_from_the_database_document(string table)
         => Assert.Contains($"CREATE TABLE {table} ", CreateScript());
 

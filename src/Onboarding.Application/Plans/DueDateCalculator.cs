@@ -1,4 +1,5 @@
 using Onboarding.Domain.Entities;
+using Onboarding.Domain.Enums;
 
 namespace Onboarding.Application.Plans;
 
@@ -10,6 +11,7 @@ public static class DueDateCalculator
 {
     public const int DefaultProbationDays = 119;
     public const int ProbationAlertLeadDays = 7;
+    public const int ReviewReminderLeadDays = 7;
 
     /// <summary>start_date + offset_days</summary>
     public static DateOnly TaskDueDate(DateOnly startDate, int offsetDays) => startDate.AddDays(offsetDays);
@@ -27,6 +29,15 @@ public static class DueDateCalculator
         var alert = probationDueDate.AddDays(-ProbationAlertLeadDays);
         return alert < startDate ? startDate : alert;
     }
+
+    /// <summary>วันครบกำหนดของรอบประเมิน — รอบ 45/90 นับวันเริ่มงานเป็นวันที่ 1 · รอบสุดท้ายใช้วันครบทดลองงาน</summary>
+    public static DateOnly ReviewDueDate(DateOnly startDate, DateOnly probationDueDate, ReviewCheckpoint checkpoint)
+        => checkpoint switch
+        {
+            ReviewCheckpoint.Day45 => startDate.AddDays(45 - 1),
+            ReviewCheckpoint.Day90 => startDate.AddDays(90 - 1),
+            _ => probationDueDate,
+        };
 
     /// <summary>
     /// คำนวณวันครบกำหนดใหม่เมื่อวันเริ่มงานเปลี่ยน — ข้ามงานที่ HR ตั้งวันเอง (due_date_overridden)

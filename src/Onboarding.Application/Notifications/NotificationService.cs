@@ -17,6 +17,7 @@ namespace Onboarding.Application.Notifications;
 /// <summary>
 /// สร้างอีเมลลง outbox (พร้อม dedupe key) — ไม่ส่งตรง
 /// น้องใหม่ D-14/D-7/D-3/D-1 · สรุปงานรายวัน 1 อีเมลต่อคน · งานขวางวันแรก 7/3/1 วัน · เตือนประเมินทดลองงาน (สเปกข้อ 13)
+/// งานติดหรือเกินกำหนดถึง HR และหัวหน้า · เตือนก่อนรอบประเมิน 7 วัน
 /// </summary>
 public sealed class NotificationService(
     IOnboardingDbContext db,
@@ -45,7 +46,9 @@ public sealed class NotificationService(
         var plans = await db.OnboardingPlans
             .Include(p => p.NewHire)
             .Include(p => p.Tasks).ThenInclude(t => t.AssigneeTeam)
+            .Include(p => p.Tasks).ThenInclude(t => t.BlockedWaitingTeam)
             .Include(p => p.Evaluations)
+            .Include(p => p.Reviews)
             .Where(p => p.Status == PlanStatus.Active)
             .ToListAsync(ct);
 
@@ -55,8 +58,10 @@ public sealed class NotificationService(
             queued += await QueueNewHireAsync(plan, today, ct);
             queued += await QueueReadinessAsync(plan, today, ct);
             queued += await QueueProbationAsync(plan, today, ct);
+            queued += await QueueReviewReminderAsync(plan, today, ct);
         }
         queued += await QueueDigestAsync(plans, today, ct);
+        queued += await QueueFollowUpAsync(plans, today, ct);
         return queued;
     }
 
@@ -176,6 +181,89 @@ public sealed class NotificationService(
                 TaskList(tasks), $"digest:{today:yyyyMMdd}:{Who(to)}", ct);
         }
         return queued;
+    }
+
+    /// <summary>
+    /// เตือนก่อนครบกำหนดรอบประเมิน 7 วัน: หัวหน้า (รอบ 45/90 — รอบสุดท้ายมีเตือนประเมินทดลองงานอยู่แล้ว)
+    /// และพนักงานให้ประเมินตัวเอง · ส่งแล้วไม่เตือน
+    /// </summary>
+    private async Task<int> QueueReviewReminderAsync(OnboardingPlan plan, DateOnly today, CancellationToken ct)
+    {
+        if (plan.ProbationDueDate is not { } probationDue) return 0;
+
+        var name = FullName(plan.NewHire);
+        var hireEmail = plan.NewHire.CompanyEmail ?? plan.NewHire.PersonalEmail;
+        var link = $"<p><a href=\"{appOptions.Value.FrontendBaseUrl.TrimEnd('/')}\">เปิดระบบ</a></p>";
+        var queued = 0;
+
+        foreach (var checkpoint in Enum.GetValues<ReviewCheckpoint>())
+        {
+            var due = DueDateCalculator.ReviewDueDate(plan.NewHire.StartDate, probationDue, checkpoint);
+            var interim = checkpoint != ReviewCheckpoint.Final;
+            if ((interim && due >= probationDue) || today > due || today < due.AddDays(-DueDateCalculator.ReviewReminderLeadDays))
+                continue;
+
+            var label = checkpoint switch
+            {
+                ReviewCheckpoint.Day45 => "รอบวันที่ 45",
+                ReviewCheckpoint.Day90 => "รอบวันที่ 90",
+                _ => "รอบตัดสินผล",
+            };
+            bool Sent(ReviewerType by) => plan.Reviews.Any(r => r.Checkpoint == checkpoint && r.Reviewer == by);
+            var key = $"review:{plan.Id}:{checkpoint}:{due:yyyyMMdd}";
+
+            if (interim && !Sent(ReviewerType.Manager) && plan.ManagerEmail is not null)
+                queued += await QueueAsync(plan.ManagerEmail, $"ใกล้ถึงรอบประเมิน{label}: {name}",
+                    $"<p>ครบกำหนด {due:yyyy-MM-dd}</p>{link}", $"{key}:{Who(plan.ManagerEmail)}", ct);
+
+            if (!Sent(ReviewerType.Self) && hireEmail is not null)
+                queued += await QueueAsync(hireEmail, $"ประเมินตัวเอง{label}",
+                    $"<p>ครบกำหนด {due:yyyy-MM-dd}</p>{link}", $"{key}:self", ct);
+        }
+        return queued;
+    }
+
+    /// <summary>งานติดหรือเกินกำหนด → HR ในขอบเขตและหัวหน้าของแผน รวมเป็นวันละ 1 อีเมลต่อคน</summary>
+    private async Task<int> QueueFollowUpAsync(List<OnboardingPlan> plans, DateOnly today, CancellationToken ct)
+    {
+        var perRecipient = new Dictionary<string, List<(OnboardingPlan Plan, PlanTask Task)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var plan in plans)
+        {
+            var stuck = plan.Tasks.Where(t => DashboardQueries.IsBlocked(t) || DashboardQueries.IsOverdue(t, today)).ToList();
+            if (stuck.Count == 0) continue;
+
+            IEnumerable<string> recipients = await HrAsync(plan.ScopeId, ct);
+            if (plan.ManagerEmail is not null) recipients = recipients.Append(plan.ManagerEmail);
+
+            foreach (var to in recipients.Distinct(StringComparer.OrdinalIgnoreCase))
+                (perRecipient.TryGetValue(to, out var list) ? list : perRecipient[to] = [])
+                    .AddRange(stuck.Select(t => (plan, t)));
+        }
+
+        var queued = 0;
+        foreach (var (to, items) in perRecipient)
+        {
+            var blocked = items.Count(i => DashboardQueries.IsBlocked(i.Task));
+            var overdue = items.Count(i => DashboardQueries.IsOverdue(i.Task, today));
+            var rows = items
+                .OrderByDescending(i => DashboardQueries.IsBlocked(i.Task)).ThenBy(i => i.Task.DueDate)
+                .Select(i => $"<li>{Encode(FullName(i.Plan.NewHire))}: {Encode(i.Task.Title)}{Problem(i.Task, today)}</li>");
+            queued += await QueueAsync(to, $"งานที่ต้องติดตาม {items.Count} รายการ (ติด {blocked} · เกินกำหนด {overdue})",
+                $"<ul>{string.Concat(rows)}</ul>", $"followup:{today:yyyyMMdd}:{Who(to)}", ct);
+        }
+        return queued;
+    }
+
+    private static string Problem(PlanTask task, DateOnly today)
+    {
+        var text = "";
+        if (DashboardQueries.IsBlocked(task))
+        {
+            var waiting = task.BlockedWaitingTeam is { } team ? $" · รอ {team.Name}" : "";
+            text += $" — ติด: {Encode(task.BlockedReason)}{Encode(waiting)}";
+        }
+        if (DashboardQueries.IsOverdue(task, today)) text += $" — เกินกำหนด (ครบ {task.DueDate:yyyy-MM-dd})";
+        return text;
     }
 
     private async Task<string> FirstDayBodyAsync(OnboardingPlan plan, CancellationToken ct)

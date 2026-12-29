@@ -15,6 +15,7 @@ public sealed class TaskAccess(IOnboardingDbContext db, ICurrentUser user, NewHi
         => await db.PlanTasks
             .Include(t => t.Plan).ThenInclude(p => p.NewHire)
             .Include(t => t.AssigneeTeam)
+            .Include(t => t.BlockedWaitingTeam)
             .Include(t => t.Handover)
             .Include(t => t.Documents)
             .FirstOrDefaultAsync(t => t.Id == taskId, ct)

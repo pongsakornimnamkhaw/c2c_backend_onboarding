@@ -37,7 +37,7 @@ public class ReviewFixTests(PostgresFixture postgres) : IClassFixture<PostgresFi
     {
         await using var app = await ApiFactory.CreateAsync(postgres);
         var planId = await app.PlanIdAsync();
-        var criteria = new[] { "งาน", "ทีม", "วินัย", "เรียนรู้" }.Select(name => new { name });
+        var criteria = new[] { "งาน", "ทีม", "วินัย", "เรียนรู้" }.Select(name => new { name, score = 4 });
         var manager = app.As(ApiFactory.Manager);
         var id = (await manager.PostAsJsonAsync($"/api/plans/{planId}/probation", new { criteria, result = "pass" })
             .ReadJsonAsync()).GetProperty("id").GetInt32();

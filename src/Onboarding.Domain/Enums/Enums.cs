@@ -15,6 +15,12 @@ public enum OutboxStatus { Pending, Sent, Dead }
 /// <summary>ผลที่หัวหน้าเสนอ</summary>
 public enum ProbationResult { Pass, Fail, Extend }
 
+/// <summary>รอบประเมินระหว่างทดลองงาน (progress_reviews.checkpoint)</summary>
+public enum ReviewCheckpoint { Day45, Day90, Final }
+
+/// <summary>ใครเป็นผู้ประเมินในรอบนั้น</summary>
+public enum ReviewerType { Manager, Self }
+
 /// <summary>สถานะการส่งผลทดลองงานกลับไป Manpower</summary>
 public enum ProbationSyncStatus { Disabled, Pending, Sent, Failed }
 
