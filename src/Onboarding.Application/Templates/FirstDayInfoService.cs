@@ -73,8 +73,11 @@ public sealed class FirstDayInfoService(IOnboardingDbContext db, ScopeAuthorizer
     public async Task<FirstDayInfo?> ResolveForAsync(int? templateId, string? department, string? workLocation, CancellationToken ct = default)
     {
         var candidates = await db.FirstDayInfos.AsNoTracking().ToListAsync(ct);
+        return SelectBest(candidates, templateId, department, workLocation);
+    }
 
-        return candidates
+    public static FirstDayInfo? SelectBest(IEnumerable<FirstDayInfo> candidates, int? templateId, string? department, string? workLocation)
+        => candidates
             .Where(c =>
                 (c.TemplateId is null || c.TemplateId == templateId) &&
                 (c.Department is null || string.Equals(c.Department, department, StringComparison.OrdinalIgnoreCase)) &&
@@ -84,5 +87,4 @@ public sealed class FirstDayInfoService(IOnboardingDbContext db, ScopeAuthorizer
                 (c.Department is not null ? 2 : 0) +
                 (c.WorkLocation is not null ? 1 : 0))
             .FirstOrDefault();
-    }
 }

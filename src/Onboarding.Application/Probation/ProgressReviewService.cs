@@ -181,7 +181,17 @@ public sealed class ProgressReviewService(
         // ไม่เก็บคะแนนหรือข้อความลง audit_logs
         audit.Record("progress_review_submitted", "onboarding_plans", plan.Id,
             after: new { Checkpoint = checkpoint.ToString(), Reviewer = reviewer.ToString() });
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            db.ProgressReviews.Remove(review);
+            if (await db.ProgressReviews.AsNoTracking().AnyAsync(r => r.PlanId == plan.Id && r.Checkpoint == checkpoint && r.Reviewer == reviewer, ct))
+                throw new ConflictException("ส่งผลประเมินรอบนี้ไปแล้ว");
+            throw;
+        }
         return ToDto(review, $"{plan.NewHire.FirstNameTh} {plan.NewHire.LastNameTh}");
     }
 

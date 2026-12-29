@@ -94,6 +94,11 @@ public sealed class DashboardQueries(
 
         var awaiting = await db.Documents.AsNoTracking()
             .CountAsync(d => d.Status == DocumentStatus.Uploaded && planIds.Contains(d.PlanTask.PlanId), ct);
+        var decidedPlanIds = (await db.ProbationEvaluations.AsNoTracking()
+            .Where(e => planIds.Contains(e.PlanId) && e.HrConfirmedBy != null && e.ManagerResult != ProbationResult.Extend)
+            .Select(e => e.PlanId)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
         var dead = await db.OutboxMessages.AsNoTracking().CountAsync(m => m.Status == OutboxStatus.Dead, ct);
 
         return new DashboardSummary(
@@ -109,7 +114,9 @@ public sealed class DashboardQueries(
             tasks.Count(t => t.Status == PlanTaskStatus.Received),
             tasks.Count(t => t.Status == PlanTaskStatus.IssueReported),
             awaiting,
-            [.. plans.Where(p => p.ProbationDueDate is { } due && DueDateCalculator.ProbationAlertDate(p.NewHire.StartDate, due) <= today)
+            [.. plans.Where(p => p.ProbationDueDate is { } due
+                    && DueDateCalculator.ProbationAlertDate(p.NewHire.StartDate, due) <= today
+                    && !decidedPlanIds.Contains(p.Id))
                 .Select(p => new ProbationDue(p.NewHireId, p.Id, FullName(p.NewHire), p.ProbationDueDate!.Value))
                 .OrderBy(p => p.DueDate)],
             plans.Count(p => p.Status == PlanStatus.NeedsTemplate),

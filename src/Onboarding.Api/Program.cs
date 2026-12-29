@@ -48,8 +48,8 @@ if (builder.Configuration.GetValue("Workers:DailySchedulerEnabled", true))
 
 var app = builder.Build();
 
-app.UseMiddleware<ErrorHandling>();
 app.UseSerilogRequestLogging();
+app.UseMiddleware<ErrorHandling>();
 app.UseCors();
 app.UseAuthentication();
 app.UseDevAuthWhenEnabled();   // ล้มตอนสตาร์ตถ้าเปิดนอก Development

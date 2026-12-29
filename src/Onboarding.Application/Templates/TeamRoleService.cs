@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
+using Onboarding.Application.Common;
 using Onboarding.Application.Security;
 using Onboarding.Domain.Common;
 using Onboarding.Domain.Entities;
@@ -21,6 +22,11 @@ public sealed class TeamRoleService(IOnboardingDbContext db, ScopeAuthorizer aut
     public async Task<Team> CreateTeamAsync(TeamRequest req, CancellationToken ct = default)
     {
         await auth.RequireTemplateAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(req.Code))
+            throw Invalid.Field("code", "กรุณาระบุรหัสทีม");
+        if (string.IsNullOrWhiteSpace(req.Name))
+            throw Invalid.Field("name", "กรุณาระบุชื่อทีม");
+
         var code = req.Code.Trim().ToUpperInvariant();
         if (await db.Teams.AnyAsync(t => t.Code == code, ct))
             throw new ConflictException($"มีทีมรหัส '{code}' อยู่ในระบบแล้ว");
@@ -34,6 +40,9 @@ public sealed class TeamRoleService(IOnboardingDbContext db, ScopeAuthorizer aut
     public async Task AddMemberAsync(int teamId, string employeeEmail, CancellationToken ct = default)
     {
         await auth.RequireTemplateAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(employeeEmail))
+            throw Invalid.Field("employeeEmail", "กรุณาระบุอีเมลพนักงาน");
+
         var email = employeeEmail.Trim().ToLowerInvariant();
         if (!await db.Teams.AnyAsync(t => t.Id == teamId, ct))
             throw new NotFoundException("ไม่พบทีมที่ระบุ");
@@ -48,6 +57,9 @@ public sealed class TeamRoleService(IOnboardingDbContext db, ScopeAuthorizer aut
     public async Task RemoveMemberAsync(int teamId, string employeeEmail, CancellationToken ct = default)
     {
         await auth.RequireTemplateAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(employeeEmail))
+            throw Invalid.Field("employeeEmail", "กรุณาระบุอีเมลพนักงาน");
+
         var email = employeeEmail.Trim().ToLowerInvariant();
         var member = await db.TeamMembers.FirstOrDefaultAsync(m => m.TeamId == teamId && m.EmployeeEmail == email, ct)
             ?? throw new NotFoundException("ไม่พบสมาชิกในทีมนี้");
@@ -65,6 +77,13 @@ public sealed class TeamRoleService(IOnboardingDbContext db, ScopeAuthorizer aut
     public async Task<UserRole> GrantRoleAsync(UserRoleRequest req, CancellationToken ct = default)
     {
         await auth.RequireTemplateAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(req.EmployeeEmail))
+            throw Invalid.Field("employeeEmail", "กรุณาระบุอีเมลพนักงาน");
+        if (string.IsNullOrWhiteSpace(req.Role))
+            throw Invalid.Field("role", "กรุณาระบุบทบาท");
+        if (string.IsNullOrWhiteSpace(req.ScopeId))
+            throw Invalid.Field("scopeId", "กรุณาระบุขอบเขตสิทธิ์");
+
         var email = req.EmployeeEmail.Trim().ToLowerInvariant();
         var role = req.Role.Trim().ToUpperInvariant();
         var scopeId = req.ScopeId.Trim();

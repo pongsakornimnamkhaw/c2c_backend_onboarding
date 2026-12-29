@@ -13,13 +13,14 @@ public static class OutboxEndpoints
     {
         var group = app.MapGroup("/api/hr/outbox");
 
-        group.MapGet("/", async (OutboxStatus? status, int? limit, IOnboardingDbContext db, ScopeAuthorizer auth, CancellationToken ct) =>
+        group.MapGet("/", async (string? status, int? limit, IOnboardingDbContext db, ScopeAuthorizer auth, CancellationToken ct) =>
         {
             await auth.RequireHrScopeAsync(null, ct);
 
+            var parsedStatus = QueryEnum.Parse<OutboxStatus>("status", status);
             var take = Math.Clamp(limit ?? 100, 1, 500);
             var query = db.OutboxMessages.AsNoTracking();
-            if (status.HasValue) query = query.Where(m => m.Status == status.Value);
+            if (parsedStatus.HasValue) query = query.Where(m => m.Status == parsedStatus.Value);
 
             var items = await query
                 .OrderByDescending(m => m.NextRetryAt)

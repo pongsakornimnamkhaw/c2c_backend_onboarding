@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auditing;
+using Onboarding.Application.Common;
 using Onboarding.Application.Security;
 using Onboarding.Domain.Common;
 using Onboarding.Domain.Entities;
@@ -43,11 +44,12 @@ public sealed class PlanTaskEditor(IOnboardingDbContext db, ScopeAuthorizer auth
 {
     public async Task<PlanTask> AddTaskAsync(int planId, AddPlanTaskRequest req, CancellationToken ct = default)
     {
-        var plan = await LoadActivePlanAsync(planId, ct);
-        var isHr = await auth.HasRoleAsync(Roles.Hr, plan.ScopeId, ct);
-        var isManager = await auth.IsPlanManagerAsync(planId, ct);
-        if (!isHr && !isManager)
-            throw new ForbiddenException();
+        var (plan, isHr, _) = await LoadAuthorizedPlanAsync(planId, ct);
+
+        if (string.IsNullOrWhiteSpace(req.TaskCode))
+            throw Invalid.Field("taskCode", "กรุณาระบุรหัสงาน");
+        if (string.IsNullOrWhiteSpace(req.Title))
+            throw Invalid.Field("title", "กรุณาระบุชื่องาน");
 
         if (!isHr && (req.IsMandatory || req.IsBlocking))
             throw new ForbiddenException("หัวหน้างานเพิ่มได้เฉพาะงานเสริมที่ไม่ใช่งานบังคับเท่านั้น");
@@ -95,18 +97,16 @@ public sealed class PlanTaskEditor(IOnboardingDbContext db, ScopeAuthorizer auth
 
     public async Task<PlanTask> UpdateTaskAsync(int planId, int taskId, UpdatePlanTaskRequest req, CancellationToken ct = default)
     {
+        var (plan, isHr, isManager) = await LoadAuthorizedPlanAsync(planId, ct);
+
         if (string.IsNullOrWhiteSpace(req.Reason))
             throw new DomainException("กรุณาระบุเหตุผลการแก้ไขงาน");
 
-        var plan = await LoadActivePlanAsync(planId, ct);
         var task = plan.Tasks.FirstOrDefault(t => t.Id == taskId)
             ?? throw new NotFoundException("ไม่พบงานที่ต้องการแก้ไข");
 
         if (task.Status is PlanTaskStatus.Done or PlanTaskStatus.Received or PlanTaskStatus.Skipped)
             throw new DomainException("ไม่สามารถแก้ไขงานที่จบหรือถูกข้ามไปแล้วได้");
-
-        var isHr = await auth.HasRoleAsync(Roles.Hr, plan.ScopeId, ct);
-        var isManager = await auth.IsPlanManagerAsync(planId, ct);
 
         if (!isHr)
         {
@@ -151,18 +151,13 @@ public sealed class PlanTaskEditor(IOnboardingDbContext db, ScopeAuthorizer auth
 
     public async Task DeleteTaskAsync(int planId, int taskId, string reason, CancellationToken ct = default)
     {
+        var (plan, isHr, _) = await LoadAuthorizedPlanAsync(planId, ct);
+
         if (string.IsNullOrWhiteSpace(reason))
             throw new DomainException("กรุณาระบุเหตุผลการลบงาน");
 
-        var plan = await LoadActivePlanAsync(planId, ct);
         var task = plan.Tasks.FirstOrDefault(t => t.Id == taskId)
             ?? throw new NotFoundException("ไม่พบงานที่ต้องการลบ");
-
-        var isHr = await auth.HasRoleAsync(Roles.Hr, plan.ScopeId, ct);
-        var isManager = await auth.IsPlanManagerAsync(planId, ct);
-
-        if (!isHr && !isManager)
-            throw new ForbiddenException();
 
         // สเปกข้อ 12 และ T05: งานบังคับในแผนที่ใช้งานอยู่ลบไม่ได้ แม้เป็น HR
         if (task.IsMandatory)
@@ -182,17 +177,24 @@ public sealed class PlanTaskEditor(IOnboardingDbContext db, ScopeAuthorizer auth
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<OnboardingPlan> LoadActivePlanAsync(int planId, CancellationToken ct)
+    private async Task<(OnboardingPlan Plan, bool IsHr, bool IsManager)> LoadAuthorizedPlanAsync(int planId, CancellationToken ct)
     {
+        auth.RequireAuthenticatedEmail();
+
         var plan = await db.OnboardingPlans
             .Include(p => p.NewHire)
             .Include(p => p.Tasks)
             .FirstOrDefaultAsync(p => p.Id == planId, ct)
-            ?? throw new NotFoundException("ไม่พบแผน Onboarding");
+            ?? throw new ForbiddenException();
+
+        var isHr = await auth.HasRoleAsync(Roles.Hr, plan.ScopeId, ct);
+        var isManager = await auth.IsPlanManagerAsync(planId, ct);
+        if (!isHr && !isManager)
+            throw new ForbiddenException();
 
         if (plan.Status is PlanStatus.Completed or PlanStatus.Cancelled)
             throw new DomainException("ไม่สามารถแก้ไขงานในแผนที่ปิดหรือยกเลิกไปแล้วได้");
 
-        return plan;
+        return (plan, isHr, isManager);
     }
 }

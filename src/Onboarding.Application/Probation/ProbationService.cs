@@ -55,10 +55,13 @@ public sealed class ProbationService(
         var plan = await db.OnboardingPlans.AsNoTracking().FirstOrDefaultAsync(p => p.Id == planId, ct)
             ?? throw new ForbiddenException();
 
-        if (criteria is null || criteria.Count != CriteriaCount || criteria.Any(c => string.IsNullOrWhiteSpace(c.Name)))
+        if (criteria is null
+            || criteria.Count != CriteriaCount
+            || criteria.Any(c => c is null || string.IsNullOrWhiteSpace(c.Name))
+            || criteria.Select(c => c.Name.Trim()).Distinct(StringComparer.Ordinal).Count() != criteria.Count)
             throw Invalid.Field("criteria", $"ต้องประเมินให้ครบ {CriteriaCount} หัวข้อ");
-        if (criteria.Any(c => c.Score is null))
-            throw Invalid.Field("criteria", $"รอบตัดสินผลต้องให้คะแนนครบ {CriteriaCount} หัวข้อ");
+        if (criteria.Any(c => c.Score is not (>= ProgressReviewService.MinScore and <= ProgressReviewService.MaxScore)))
+            throw Invalid.Field("criteria", $"รอบตัดสินผลต้องให้คะแนน {ProgressReviewService.MinScore}–{ProgressReviewService.MaxScore} ครบ {CriteriaCount} หัวข้อ");
         if (result == ProbationResult.Extend && extendDays is not > 0)
             throw Invalid.Field("extendDays", "การขยายเวลาต้องระบุจำนวนวันมากกว่า 0");
         if (plan.Status != PlanStatus.Active || plan.ProbationDueDate is null)

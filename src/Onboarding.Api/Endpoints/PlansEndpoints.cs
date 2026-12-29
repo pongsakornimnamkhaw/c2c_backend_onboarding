@@ -23,7 +23,7 @@ public static class PlansEndpoints
 {
     public static IEndpointRouteBuilder MapPlansEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/plans");
+        var group = app.MapGroup("/api/plans").RequireSignedIn();
 
         group.MapGet("/{id:int}", async (int id, IOnboardingDbContext db, ScopeAuthorizer auth, CancellationToken ct) =>
         {
@@ -98,7 +98,7 @@ public static class PlansEndpoints
             CancellationToken ct) =>
         {
             var plan = await db.OnboardingPlans.FirstOrDefaultAsync(p => p.Id == id, ct)
-                ?? throw new NotFoundException("ไม่พบแผน Onboarding");
+                ?? throw new ForbiddenException();
 
             var isHr = await auth.HasRoleAsync(Roles.Hr, plan.ScopeId, ct);
             var isManager = await auth.IsPlanManagerAsync(id, ct);
@@ -157,7 +157,7 @@ public static class PlansEndpoints
                 .Where(p => p.Id == id)
                 .Select(p => new { p.NewHireId, p.ScopeId })
                 .FirstOrDefaultAsync(ct)
-                ?? throw new NotFoundException("ไม่พบแผน Onboarding");
+                ?? throw new ForbiddenException();
 
             await auth.RequireHrScopeAsync(plan.ScopeId, ct);
             return Results.Ok(await rescheduler.RescheduleAsync(plan.NewHireId, req.NewStartDate, ct));
@@ -177,7 +177,7 @@ public static class PlansEndpoints
                 .FirstOrDefaultAsync(ct);
 
             if (scopeId is null && !await db.OnboardingPlans.AsNoTracking().AnyAsync(p => p.Id == id, ct))
-                throw new NotFoundException("ไม่พบแผน Onboarding");
+                throw new ForbiddenException();
 
             await auth.RequireHrScopeAsync(scopeId, ct);
             await cancellation.CancelAsync(id, req.Reason, ct);
