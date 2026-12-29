@@ -34,6 +34,7 @@ public sealed class AuditLogInterceptor(ICurrentUser currentUser, TimeProvider t
         [typeof(TeamMember)] = [],
         [typeof(BenefitRule)] = [],
         [typeof(FirstDayInfo)] = [],
+        [typeof(FaqEntry)] = [],
     };
 
     private readonly List<EntityEntry> _pendingAdds = [];
