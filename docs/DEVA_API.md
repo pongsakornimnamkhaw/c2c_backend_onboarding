@@ -58,7 +58,7 @@
 4. **ตั้งค่า AI สำหรับ A6 (`appsettings.json` / Environment Variables)**:
    - ค่าเริ่มต้น `Assistant:Ai:Enabled = false` (ปิดไว้ บอตทำงานด้วย A3 keyword + ข้อมูลจริง)
    - เมื่อทีมพร้อมเปิดใช้ AI สามารถตั้งค่า `Assistant:Ai:Enabled = true` พร้อม `BaseUrl`, `ApiKey`, `Model` (รองรับ OpenAI, Gemini OpenAI-compat, Groq, OpenRouter, Ollama)
-   - ส่งให้ AI เฉพาะคำถาม + รายการ FAQ (`id`, `question`, `keywords`) ไม่มีข้อมูลพนักงาน และหาก AI ล่ม/timeout จะ fallback กลับ A3 อัตโนมัติ
+   - ส่งให้ AI เฉพาะคำถาม + รายการ FAQ (`id`, `question`, `keywords`) โดยปิดบังเบอร์โทร อีเมล เลขบัตรประชาชน เลขบัญชี และรหัสพนักงานในคำถามก่อนส่ง และไม่เรียก AI เลยถ้าคำถามมีชื่อหรือนามสกุลของผู้ถาม (ชื่อคนอื่นยังตรวจไม่ได้ทั้งหมด) หาก AI ล่ม/timeout จะ fallback กลับ A3 อัตโนมัติ
 
 ---
 
