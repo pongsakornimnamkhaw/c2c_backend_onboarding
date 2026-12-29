@@ -76,7 +76,7 @@ public class PulseServiceTests
         Assert.Equal(4, saved.Mood);
         Assert.Single(await empSvc.ListMineAsync());
 
-        await Assert.ThrowsAsync<DomainException>(() =>
+        await Assert.ThrowsAsync<ConflictException>(() =>
             empSvc.SubmitAsync(new SubmitPulseRequest(PulseMoment.Day7, 5, "ส่งซ้ำ", WantsContact: false)));
     }
 

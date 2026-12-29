@@ -71,6 +71,8 @@ public sealed class PulseService(
             .ToListAsync(ct);
     }
 
+    public const int MaxCommentLength = 1000;
+
     public async Task<MyPulseDto> SubmitAsync(SubmitPulseRequest req, CancellationToken ct = default)
     {
         var moment = req.Moment ?? throw Invalid.Field("moment", "กรุณาระบุช่วงเวลาที่ตอบแบบสอบถาม");
@@ -78,6 +80,10 @@ public sealed class PulseService(
             throw Invalid.Field("moment", "ช่วงเวลาที่ตอบแบบสอบถามไม่ถูกต้อง");
         if (req.Mood is < 1 or > 5)
             throw Invalid.Field("mood", "คะแนนความรู้สึกต้องอยู่ระหว่าง 1 ถึง 5");
+
+        var comment = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim();
+        if (comment is { Length: > MaxCommentLength })
+            throw Invalid.Field("comment", $"ความเห็นต้องไม่เกิน {MaxCommentLength} ตัวอักษร");
 
         var hireId = await identity.RequireAsync(ct);
         var planId = await db.OnboardingPlans.AsNoTracking()
@@ -90,20 +96,32 @@ public sealed class PulseService(
         var alreadySubmitted = await db.PulseResponses.AsNoTracking()
             .AnyAsync(r => r.PlanId == planId && r.Moment == moment, ct);
         if (alreadySubmitted)
-            throw new DomainException("คุณได้ส่งแบบสอบถามความรู้สึกในช่วงเวลานี้ไปแล้ว");
+            throw new ConflictException("คุณได้ส่งแบบสอบถามความรู้สึกในช่วงเวลานี้ไปแล้ว");
 
         var entity = new PulseResponse
         {
             PlanId = planId,
             Moment = moment,
             Mood = req.Mood,
-            Comment = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim(),
+            Comment = comment,
             WantsContact = req.WantsContact,
             SubmittedAt = time.GetUtcNow(),
         };
 
         db.PulseResponses.Add(entity);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // กัน Race Condition กรณีกดส่งซ้ำพร้อมกันในรอบ (plan_id, moment) เดียวกัน
+            var exists = await db.PulseResponses.AsNoTracking()
+                .AnyAsync(r => r.PlanId == planId && r.Moment == moment, ct);
+            if (exists)
+                throw new ConflictException("คุณได้ส่งแบบสอบถามความรู้สึกในช่วงเวลานี้ไปแล้ว");
+            throw;
+        }
 
         return new MyPulseDto(
             entity.Id,

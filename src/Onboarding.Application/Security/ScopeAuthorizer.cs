@@ -24,8 +24,9 @@ public sealed class ScopeAuthorizer(IOnboardingDbContext db, ICurrentUser curren
         var email = currentUser.Email;
         if (string.IsNullOrWhiteSpace(email)) return false;
 
+        var lower = email.ToLowerInvariant();
         return await db.UserRoles.AsNoTracking()
-            .AnyAsync(r => r.EmployeeEmail == email
+            .AnyAsync(r => r.EmployeeEmail.ToLower() == lower
                 && r.Role == role
                 && (scopeId == null || r.ScopeId == AllScopes || r.ScopeId == scopeId), ct);
     }
@@ -51,9 +52,9 @@ public sealed class ScopeAuthorizer(IOnboardingDbContext db, ICurrentUser curren
 
     public async Task<IReadOnlyList<string>> GetHrScopesAsync(CancellationToken ct = default)
     {
-        var email = RequireAuthenticatedEmail();
+        var lower = RequireAuthenticatedEmail().ToLowerInvariant();
         return await db.UserRoles.AsNoTracking()
-            .Where(r => r.EmployeeEmail == email && r.Role == Roles.Hr)
+            .Where(r => r.EmployeeEmail.ToLower() == lower && r.Role == Roles.Hr)
             .Select(r => r.ScopeId)
             .Distinct()
             .ToListAsync(ct);
@@ -84,9 +85,10 @@ public sealed class ScopeAuthorizer(IOnboardingDbContext db, ICurrentUser curren
         if (await HasRoleAsync(Roles.Hr, plan.ScopeId, ct))
             return;
 
+        var lower = email.ToLowerInvariant();
         var isAssignedTeamMember = await db.PlanTasks.AsNoTracking()
             .Where(t => t.PlanId == planId && t.AssigneeType == AssigneeType.Team && t.AssigneeTeamId != null)
-            .AnyAsync(t => db.TeamMembers.Any(m => m.TeamId == t.AssigneeTeamId && m.EmployeeEmail == email), ct);
+            .AnyAsync(t => db.TeamMembers.Any(m => m.TeamId == t.AssigneeTeamId && m.EmployeeEmail.ToLower() == lower), ct);
 
         if (!isAssignedTeamMember)
             throw new ForbiddenException();

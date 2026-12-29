@@ -27,7 +27,10 @@ public sealed class AssistantService(
     NewHireIdentity identity,
     IAssistantAiMatcher? aiMatcher = null)
 {
-    private static readonly string[] BenefitKeywords = ["สวัสดิการ", "ประกัน", "กองทุน", "สิทธิประโยชน์", "benefit", "วันหยุด", "วันลา"];
+    public const int MaxQuestionLength = 500;
+
+    // ตัด "วันลา"/"วันหยุด" ออกเพื่อให้คำถามนโยบายการลาวิ่งเข้าคลัง FAQ ของ HR แทนที่จะไปดึงกฎประกันสุขภาพ
+    private static readonly string[] BenefitKeywords = ["สวัสดิการ", "ประกัน", "กองทุน", "สิทธิประโยชน์", "benefit"];
     private static readonly string[] FirstDayKeywords = ["วันแรก", "แต่งกาย", "ชุดทำงาน", "กี่โมง", "สถานที่รายงานตัว", "รายงานตัว", "dress"];
     private static readonly string[] TaskKeywords = ["อีเมล", "email", "บัญชี", "โน้ตบุ๊ก", "โน๊ตบุ๊ค", "คอม", "อุปกรณ์", "laptop", "งานค้าง", "สถานะงาน", "บัตรพนักงาน", "face scan", "จอดรถ"];
 
@@ -36,8 +39,12 @@ public sealed class AssistantService(
         if (string.IsNullOrWhiteSpace(question))
             throw Invalid.Field("question", "กรุณาพิมพ์คำถามที่ต้องการสอบถาม");
 
+        var trimmed = question.Trim();
+        if (trimmed.Length > MaxQuestionLength)
+            throw Invalid.Field("question", $"คำถามต้องไม่เกิน {MaxQuestionLength} ตัวอักษร");
+
         var hireId = await identity.RequireAsync(ct);
-        var normalized = question.Trim().ToLowerInvariant();
+        var normalized = trimmed.ToLowerInvariant();
 
         var plan = await db.OnboardingPlans.AsNoTracking()
             .Include(p => p.NewHire)
