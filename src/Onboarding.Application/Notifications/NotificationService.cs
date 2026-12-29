@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ using Onboarding.Application.Outbox;
 using Onboarding.Application.Plans;
 using Onboarding.Application.Security;
 using Onboarding.Application.Tasks;
+using Onboarding.Application.Templates;
 using Onboarding.Domain.Entities;
 using Onboarding.Domain.Enums;
 
@@ -73,7 +75,7 @@ public sealed class NotificationService(
         if (to is null || daysLeft < 1 || daysLeft > NewHireMilestones[0]) return 0;
 
         var milestone = NewHireMilestones.Where(m => m >= daysLeft).Min();
-        var prefix = $"nh:{plan.Id}:{hire.StartDate:yyyyMMdd}:";
+        var prefix = $"nh:{plan.Id}:{KeyDate(hire.StartDate)}:";
         var key = prefix + milestone;
 
         // รับข้อมูลช้ากว่าวันเตือน: ยังไม่เคยส่งอะไรเลยและเลยวัน D-14 มาแล้ว → สรุปครั้งเดียว
@@ -82,10 +84,10 @@ public sealed class NotificationService(
 
         var openTasks = plan.Tasks.Where(t => t.AssigneeType == AssigneeType.NewHire && TaskQueries.IsOpen(t.Status)).ToList();
         var (subject, body) = late
-            ? ("สรุปสิ่งที่ต้องทำก่อนเริ่มงาน", $"<p>ยินดีต้อนรับ เริ่มงานวันที่ {hire.StartDate:yyyy-MM-dd}</p>{TaskList(openTasks)}")
+            ? ("สรุปสิ่งที่ต้องทำก่อนเริ่มงาน", $"<p>ยินดีต้อนรับ เริ่มงานวันที่ {Iso(hire.StartDate)}</p>{TaskList(openTasks)}")
             : milestone switch
             {
-                14 => ("ยินดีต้อนรับสู่ทีม", $"<p>เริ่มงานวันที่ {hire.StartDate:yyyy-MM-dd}</p>"),
+                14 => ("ยินดีต้อนรับสู่ทีม", $"<p>เริ่มงานวันที่ {Iso(hire.StartDate)}</p>"),
                 7 => ("สิ่งที่ต้องเตรียมก่อนเริ่มงาน", TaskList(openTasks)),
                 3 => ("เอกสารที่ยังขาด", TaskList([.. openTasks.Where(t => t.RequiresUpload)])),
                 _ => ("ข้อมูลวันแรก", await FirstDayBodyAsync(plan, ct)),
@@ -124,8 +126,8 @@ public sealed class NotificationService(
         foreach (var (to, tasks) in perRecipient)
         {
             queued += await QueueAsync(to, $"งานก่อนวันเริ่มงานยังไม่พร้อม: {FullName(plan.NewHire)}",
-                $"<p>เริ่มงาน {start:yyyy-MM-dd}</p>{TaskList(tasks)}",
-                $"ready:{plan.Id}:{start:yyyyMMdd}:{milestone}:{Who(to)}", ct);
+                $"<p>เริ่มงาน {Iso(start)}</p>{TaskList(tasks)}",
+                $"ready:{plan.Id}:{KeyDate(start)}:{milestone}:{Who(to)}", ct);
         }
         return queued;
     }
@@ -143,7 +145,7 @@ public sealed class NotificationService(
         if (!pending && plan.ManagerEmail is not null && today <= due)
         {
             queued += await QueueAsync(plan.ManagerEmail, $"ถึงรอบประเมินทดลองงาน: {name}",
-                $"<p>ครบกำหนด {due:yyyy-MM-dd}</p>", $"prob:{plan.Id}:{due:yyyyMMdd}", ct);
+                $"<p>ครบกำหนด {Iso(due)}</p>", $"prob:{plan.Id}:{KeyDate(due)}", ct);
             // งาน "เปิดประเมิน" ของระบบถือว่าทำแล้ว
             foreach (var task in plan.Tasks.Where(t => t.AssigneeType == AssigneeType.System
                          && t.Stage == OnboardingStage.Probation && t.Status == PlanTaskStatus.Todo && !t.RequiresHandover))
@@ -158,8 +160,8 @@ public sealed class NotificationService(
         {
             foreach (var hr in await HrAsync(plan.ScopeId, ct))
                 queued += await QueueAsync(hr, $"ประเมินทดลองงานเลยกำหนด: {name}",
-                    $"<p>ครบกำหนด {due:yyyy-MM-dd} และยังไม่มีผลที่ยืนยันแล้ว</p>",
-                    $"prob-overdue:{plan.Id}:{due:yyyyMMdd}:{Who(hr)}", ct);
+                    $"<p>ครบกำหนด {Iso(due)} และยังไม่มีผลที่ยืนยันแล้ว</p>",
+                    $"prob-overdue:{plan.Id}:{KeyDate(due)}:{Who(hr)}", ct);
         }
         return queued;
     }
@@ -178,7 +180,7 @@ public sealed class NotificationService(
         {
             var overdue = tasks.Count(t => t.DueDate < today);
             queued += await QueueAsync(to, $"งานประจำวัน {tasks.Count} รายการ (เลยกำหนด {overdue})",
-                TaskList(tasks), $"digest:{today:yyyyMMdd}:{Who(to)}", ct);
+                TaskList(tasks), $"digest:{KeyDate(today)}:{Who(to)}", ct);
         }
         return queued;
     }
@@ -210,15 +212,15 @@ public sealed class NotificationService(
                 _ => "รอบตัดสินผล",
             };
             bool Sent(ReviewerType by) => plan.Reviews.Any(r => r.Checkpoint == checkpoint && r.Reviewer == by);
-            var key = $"review:{plan.Id}:{checkpoint}:{due:yyyyMMdd}";
+            var key = $"review:{plan.Id}:{checkpoint}:{KeyDate(due)}";
 
             if (interim && !Sent(ReviewerType.Manager) && plan.ManagerEmail is not null)
                 queued += await QueueAsync(plan.ManagerEmail, $"ใกล้ถึงรอบประเมิน{label}: {name}",
-                    $"<p>ครบกำหนด {due:yyyy-MM-dd}</p>{link}", $"{key}:{Who(plan.ManagerEmail)}", ct);
+                    $"<p>ครบกำหนด {Iso(due)}</p>{link}", $"{key}:{Who(plan.ManagerEmail)}", ct);
 
             if (!Sent(ReviewerType.Self) && hireEmail is not null)
                 queued += await QueueAsync(hireEmail, $"ประเมินตัวเอง{label}",
-                    $"<p>ครบกำหนด {due:yyyy-MM-dd}</p>{link}", $"{key}:self", ct);
+                    $"<p>ครบกำหนด {Iso(due)}</p>{link}", $"{key}:self", ct);
         }
         return queued;
     }
@@ -249,7 +251,7 @@ public sealed class NotificationService(
                 .OrderByDescending(i => DashboardQueries.IsBlocked(i.Task)).ThenBy(i => i.Task.DueDate)
                 .Select(i => $"<li>{Encode(FullName(i.Plan.NewHire))}: {Encode(i.Task.Title)}{Problem(i.Task, today)}</li>");
             queued += await QueueAsync(to, $"งานที่ต้องติดตาม {items.Count} รายการ (ติด {blocked} · เกินกำหนด {overdue})",
-                $"<ul>{string.Concat(rows)}</ul>", $"followup:{today:yyyyMMdd}:{Who(to)}", ct);
+                $"<ul>{string.Concat(rows)}</ul>", $"followup:{KeyDate(today)}:{Who(to)}", ct);
         }
         return queued;
     }
@@ -262,23 +264,19 @@ public sealed class NotificationService(
             var waiting = task.BlockedWaitingTeam is { } team ? $" · รอ {team.Name}" : "";
             text += $" — ติด: {Encode(task.BlockedReason)}{Encode(waiting)}";
         }
-        if (DashboardQueries.IsOverdue(task, today)) text += $" — เกินกำหนด (ครบ {task.DueDate:yyyy-MM-dd})";
+        if (DashboardQueries.IsOverdue(task, today)) text += $" — เกินกำหนด (ครบ {Iso(task.DueDate)})";
         return text;
     }
 
     private async Task<string> FirstDayBodyAsync(OnboardingPlan plan, CancellationToken ct)
     {
         var infos = await db.FirstDayInfos.AsNoTracking()
-            .Where(i => i.TemplateId == plan.TemplateId)
+            .Where(i => i.TemplateId == null || i.TemplateId == plan.TemplateId)
             .ToListAsync(ct);
-        var info = infos
-            .Where(i => (i.Department is null || i.Department == plan.NewHire.Department)
-                && (i.WorkLocation is null || i.WorkLocation == plan.NewHire.WorkLocation))
-            .OrderByDescending(i => (i.Department is null ? 0 : 2) + (i.WorkLocation is null ? 0 : 1))
-            .FirstOrDefault();
+        var info = FirstDayInfoService.SelectBest(infos, plan.TemplateId, plan.NewHire.Department, plan.NewHire.WorkLocation);
         return info is null
             ? "<p>พรุ่งนี้วันเริ่มงาน กรุณาติดต่อ HR เพื่อยืนยันเวลาและสถานที่</p>"
-            : $"<p>เวลา {info.ArrivalTime:HH\\:mm} ที่ {Encode(info.Location)}</p><p>การแต่งกาย: {Encode(info.DressCode)}</p><p>{Encode(info.ContactNote)}</p>";
+            : $"<p>เวลา {info.ArrivalTime?.ToString("HH:mm", CultureInfo.InvariantCulture)} ที่ {Encode(info.Location)}</p><p>การแต่งกาย: {Encode(info.DressCode)}</p><p>{Encode(info.ContactNote)}</p>";
     }
 
     /// <summary>อีเมลของผู้รับผิดชอบงาน (ตรงกับกติกาใน TaskAccess)</summary>
@@ -334,7 +332,11 @@ public sealed class NotificationService(
 
     private static string TaskList(IReadOnlyCollection<PlanTask> tasks) => tasks.Count == 0
         ? "<p>ไม่มีรายการค้าง</p>"
-        : "<ul>" + string.Concat(tasks.OrderBy(t => t.DueDate).Select(t => $"<li>{Encode(t.Title)} (ครบ {t.DueDate:yyyy-MM-dd})</li>")) + "</ul>";
+        : "<ul>" + string.Concat(tasks.OrderBy(t => t.DueDate).Select(t => $"<li>{Encode(t.Title)} (ครบ {Iso(t.DueDate)})</li>")) + "</ul>";
+
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string KeyDate(DateOnly date) => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
     private static string FullName(NewHire n) => $"{n.FirstNameTh} {n.LastNameTh}";
 

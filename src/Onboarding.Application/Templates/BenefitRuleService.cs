@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
+using Onboarding.Application.Common;
 using Onboarding.Application.Security;
 using Onboarding.Domain.Common;
 using Onboarding.Domain.Entities;
@@ -30,6 +31,8 @@ public sealed class BenefitRuleService(IOnboardingDbContext db, ScopeAuthorizer 
     public async Task<BenefitRule> CreateAsync(BenefitRuleRequest req, CancellationToken ct = default)
     {
         await auth.RequireTemplateAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(req.Name))
+            throw Invalid.Field("name", "กรุณาระบุชื่อสวัสดิการ");
         if (req.EligibleAfterDays < 0)
             throw new DomainException("จำนวนวันเริ่มใช้สิทธิ์ต้องไม่ติดลบ");
 
@@ -48,6 +51,8 @@ public sealed class BenefitRuleService(IOnboardingDbContext db, ScopeAuthorizer 
     public async Task<BenefitRule> UpdateAsync(int id, BenefitRuleRequest req, CancellationToken ct = default)
     {
         await auth.RequireTemplateAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(req.Name))
+            throw Invalid.Field("name", "กรุณาระบุชื่อสวัสดิการ");
         if (req.EligibleAfterDays < 0)
             throw new DomainException("จำนวนวันเริ่มใช้สิทธิ์ต้องไม่ติดลบ");
 

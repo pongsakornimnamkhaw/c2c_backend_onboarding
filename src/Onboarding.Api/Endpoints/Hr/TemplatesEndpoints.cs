@@ -9,8 +9,8 @@ public static class TemplatesEndpoints
     {
         var templates = app.MapGroup("/api/hr/templates");
 
-        templates.MapGet("/", async (EmploymentType? employmentType, bool? activeOnly, TemplateService svc, CancellationToken ct) =>
-            Results.Ok(await svc.ListAsync(employmentType, activeOnly ?? false, ct)));
+        templates.MapGet("/", async (string? employmentType, bool? activeOnly, TemplateService svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListAsync(QueryEnum.Parse<EmploymentType>("employmentType", employmentType), activeOnly ?? false, ct)));
 
         templates.MapPost("/", async (CreateTemplateVersionRequest req, TemplateService svc, CancellationToken ct) =>
         {
@@ -26,8 +26,8 @@ public static class TemplatesEndpoints
 
         var benefits = app.MapGroup("/api/hr/benefits");
 
-        benefits.MapGet("/", async (EmploymentType? employmentType, BenefitRuleService svc, CancellationToken ct) =>
-            Results.Ok(await svc.ListAsync(employmentType, ct)));
+        benefits.MapGet("/", async (string? employmentType, BenefitRuleService svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListAsync(QueryEnum.Parse<EmploymentType>("employmentType", employmentType), ct)));
 
         benefits.MapPost("/", async (BenefitRuleRequest req, BenefitRuleService svc, CancellationToken ct) =>
         {

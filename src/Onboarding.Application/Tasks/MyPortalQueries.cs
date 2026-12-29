@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auth;
 using Onboarding.Application.Common;
+using Onboarding.Application.Templates;
 using Onboarding.Domain.Common;
 using Onboarding.Domain.Enums;
 
@@ -65,12 +66,10 @@ public sealed class MyPortalQueries(IOnboardingDbContext db, NewHireIdentity ide
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("ยังไม่มีแผน Onboarding");
 
-        var infos = await db.FirstDayInfos.AsNoTracking().Where(i => i.TemplateId == plan.TemplateId).ToListAsync(ct);
-        var info = infos
-            .Where(i => (i.Department is null || i.Department == plan.NewHire.Department)
-                && (i.WorkLocation is null || i.WorkLocation == plan.NewHire.WorkLocation))
-            .OrderByDescending(i => (i.Department is null ? 0 : 2) + (i.WorkLocation is null ? 0 : 1))
-            .FirstOrDefault();
+        var infos = await db.FirstDayInfos.AsNoTracking()
+            .Where(i => i.TemplateId == null || i.TemplateId == plan.TemplateId)
+            .ToListAsync(ct);
+        var info = FirstDayInfoService.SelectBest(infos, plan.TemplateId, plan.NewHire.Department, plan.NewHire.WorkLocation);
 
         var history = await TaskQueries.HistoryAsync(db, [.. plan.Tasks.Select(t => t.Id)], ct);
 

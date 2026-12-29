@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
+using Onboarding.Application.Common;
 using Onboarding.Application.Plans;
 using Onboarding.Domain.Common;
 using Onboarding.Domain.Entities;
@@ -53,6 +54,10 @@ public sealed class ManpowerEventHandler(
     {
         if (string.IsNullOrWhiteSpace(evt.EventId))
             throw new DomainException("eventId ห้ามว่าง");
+        if (evt.Employee is null)
+            throw Invalid.Field("employee", "กรุณาระบุข้อมูลพนักงาน");
+        if (string.IsNullOrWhiteSpace(evt.Employee.ManpowerEmployeeId))
+            throw Invalid.Field("employee.manpowerEmployeeId", "กรุณาระบุรหัสพนักงานจาก Manpower");
 
         var existingEvent = await db.InboundEvents.AsNoTracking()
             .FirstOrDefaultAsync(e => e.EventId == evt.EventId, ct);
@@ -73,6 +78,10 @@ public sealed class ManpowerEventHandler(
     private async Task<ManpowerEventResult> HandleAcceptedAsync(ManpowerInboundEvent evt, DateTimeOffset now, CancellationToken ct)
     {
         var p = evt.Employee;
+        if (string.IsNullOrWhiteSpace(p.FirstNameTh))
+            throw Invalid.Field("employee.firstNameTh", "กรุณาระบุชื่อพนักงานภาษาไทย");
+        if (string.IsNullOrWhiteSpace(p.LastNameTh))
+            throw Invalid.Field("employee.lastNameTh", "กรุณาระบุนามสกุลพนักงานภาษาไทย");
         var hire = await db.NewHires.FirstOrDefaultAsync(n => n.ManpowerEmployeeId == p.ManpowerEmployeeId, ct);
         var existingPlan = hire is null ? null : await db.OnboardingPlans.AsNoTracking()
             .FirstOrDefaultAsync(x => x.NewHireId == hire.Id && x.Status != PlanStatus.Completed && x.Status != PlanStatus.Cancelled, ct);

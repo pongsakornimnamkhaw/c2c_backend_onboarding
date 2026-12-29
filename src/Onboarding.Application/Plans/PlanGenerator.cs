@@ -57,11 +57,13 @@ public sealed class PlanGenerator(IOnboardingDbContext db, ScopeAuthorizer auth,
     /// <summary>ให้ HR กดสร้าง/ยืนยันแผนใหม่หลังตั้งแม่แบบหรือเติมข้อมูลที่ขาดแล้ว (สเปกข้อ 14)</summary>
     public async Task<OnboardingPlan> RegenerateAsync(int planId, CancellationToken ct = default)
     {
+        auth.RequireAuthenticatedEmail();
+
         var plan = await db.OnboardingPlans
             .Include(p => p.NewHire)
             .Include(p => p.Tasks)
             .FirstOrDefaultAsync(p => p.Id == planId, ct)
-            ?? throw new NotFoundException("ไม่พบแผนที่ต้องการสร้างใหม่");
+            ?? throw new ForbiddenException();
 
         await auth.RequireHrScopeAsync(plan.ScopeId, ct);
 

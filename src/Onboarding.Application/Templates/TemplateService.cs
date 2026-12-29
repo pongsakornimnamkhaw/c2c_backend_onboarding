@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Onboarding.Application.Abstractions;
 using Onboarding.Application.Auditing;
+using Onboarding.Application.Common;
 using Onboarding.Application.Plans;
 using Onboarding.Application.Security;
 using Onboarding.Domain.Common;
@@ -63,6 +64,10 @@ public sealed class TemplateService(IOnboardingDbContext db, ScopeAuthorizer aut
     public async Task<OnboardingTemplate> CreateVersionAsync(CreateTemplateVersionRequest req, CancellationToken ct = default)
     {
         await auth.RequireTemplateAdminAsync(ct);
+        if (string.IsNullOrWhiteSpace(req.Name))
+            throw Invalid.Field("name", "กรุณาระบุชื่อแม่แบบ");
+        if (req.Tasks is null)
+            throw Invalid.Field("tasks", "กรุณาระบุรายการงานของแม่แบบ");
         ValidateTasks(req.Tasks);
 
         if (req.HasProbation && (req.ProbationDays ?? DueDateCalculator.DefaultProbationDays) <= 0)
@@ -105,7 +110,7 @@ public sealed class TemplateService(IOnboardingDbContext db, ScopeAuthorizer aut
                 RequiresUpload = t.RequiresUpload,
                 DocumentType = t.DocumentType,
                 SortOrder = t.SortOrder,
-                Rules = t.Rules.Select(r => new TemplateTaskRule
+                Rules = (t.Rules ?? []).Select(r => new TemplateTaskRule
                 {
                     Department = r.Department,
                     Position = r.Position,
@@ -153,8 +158,12 @@ public sealed class TemplateService(IOnboardingDbContext db, ScopeAuthorizer aut
         var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in tasks)
         {
+            if (t is null)
+                throw Invalid.Field("tasks", "รายการงานในแม่แบบไม่ถูกต้อง");
             if (string.IsNullOrWhiteSpace(t.TaskCode))
                 throw new DomainException("รหัสงาน (task_code) ห้ามว่าง");
+            if (string.IsNullOrWhiteSpace(t.Title))
+                throw Invalid.Field("tasks", $"ชื่องานของ '{t.TaskCode}' ห้ามว่าง");
             if (!seenCodes.Add(t.TaskCode.Trim()))
                 throw new DomainException($"พบรหัสงานซ้ำในแม่แบบเดียวกัน: {t.TaskCode}");
             if (t.IsBlocking && !t.IsMandatory)
